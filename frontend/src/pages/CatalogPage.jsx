@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
+import { Table } from '../components/Table';
 import { useAction, useList, numberOrNull, textOrNull } from '../hooks';
 
 // --- Материалы: то, что режется (профили, направляющие, валы) ---
@@ -84,7 +85,7 @@ const MaterialsCard = () => {
 
       {materials.length > 0 && (
         <div className="table-wrap">
-          <table className="table">
+          <Table>
             <thead>
               <tr>
                 <th>Название</th>
@@ -111,7 +112,7 @@ const MaterialsCard = () => {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
       )}
     </section>
@@ -181,7 +182,7 @@ const LocationsCard = () => {
   );
 };
 
-// Типы штучных товаров ведёт администратор: страница /admin/types
+// Типы штучных товаров — отдельная страница справочников, /catalog/types
 export const CatalogPage = () => (
   <Layout title="Справочники">
     <MaterialsCard />

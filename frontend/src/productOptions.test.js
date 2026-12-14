@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { NO_TYPE, amount, groupByType, productLabel, unitOf } from './productOptions.js';
+import { NO_TYPE, amount, findProducts, groupByType, productLabel, unitOf } from './productOptions.js';
 
 const product = (id, name, type, extra = {}) => ({
   id,
@@ -20,8 +20,35 @@ test('the label shows the name, the type, the quantity and the place', () => {
   );
 });
 
-test('without a type or quantity the label stays short', () => {
-  assert.equal(productLabel(product(1, 'Ручка', null, { quantity: null })), 'Ручка — 0 шт.');
+test('without a type the label stays short, and a product that ran out says so', () => {
+  assert.equal(productLabel(product(1, 'Ручка', null, { quantity: null })), 'Ручка — нет на складе');
+  assert.equal(productLabel(product(1, 'Ручка', null, { quantity: 0, unit: 'пар' })), 'Ручка — нет на складе');
+});
+
+const goods = [
+  product(1, 'Мотор AM2-600', 'Приводы', { sku: 'AM2-600-KIT' }),
+  product(2, 'Пульт 4 кнопки', 'Пульты', { sku: 'AT-4N' }),
+  product(3, 'Ёлочка крепёжная', null, { sku: null }),
+];
+const ids = (list) => list.map((p) => p.id);
+
+test('search finds goods by any part of the name, in any case and order', () => {
+  assert.deepEqual(ids(findProducts(goods, 'мотор')), [1]);
+  assert.deepEqual(ids(findProducts(goods, '600 МОТОР')), [1]);
+  assert.deepEqual(ids(findProducts(goods, 'мотор пульт')), []);
+});
+
+test('search finds goods by the supplier code and by the type', () => {
+  assert.deepEqual(ids(findProducts(goods, 'at-4n')), [2]);
+  assert.deepEqual(ids(findProducts(goods, 'привод')), [1]);
+});
+
+test('search does not tell е from ё', () => {
+  assert.deepEqual(ids(findProducts(goods, 'елочка')), [3]);
+});
+
+test('an empty search keeps every product', () => {
+  assert.deepEqual(ids(findProducts(goods, '  ')), [1, 2, 3]);
 });
 
 test('products are grouped by type, goods without a type last', () => {

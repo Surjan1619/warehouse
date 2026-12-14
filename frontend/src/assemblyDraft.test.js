@@ -8,13 +8,19 @@ import {
   allLinesValid,
   availableOf,
   commitRequest,
+  hasChoice,
   isEmpty,
   loadDraft,
+  markMissing,
   newDraft,
   newKey,
   planRequest,
   planSignature,
   removeLine,
+  replaceItem,
+  replacementOptions,
+  resetChoice,
+  restoreItem,
   saveDraft,
   totals,
   unplacedOf,
@@ -112,8 +118,9 @@ const plan = {
 
 test('finishing sends exactly the cuts of the plan', () => {
   const draft = { ...newDraft('abcdefgh'), name: '  Ворота №3 ', note: '' };
-  assert.deepEqual(commitRequest(draft, plan), {
+  assert.deepEqual(commitRequest(draft, plan, 4), {
     client_key: 'abcdefgh',
+    customer_id: 4,
     name: 'Ворота №3',
     note: null,
     cuts: [
@@ -163,4 +170,68 @@ test('the draft survives a reload and broken storage gives a new one', () => {
   };
   assert.ok(isEmpty(loadDraft(throwing)));
   assert.doesNotThrow(() => saveDraft(draft, throwing));
+});
+
+const item = (id, length_mm, code = `T-${id}`) => ({ id, code, length_mm });
+
+test('a missing item is excluded from the plan and sent when finishing', () => {
+  let draft = addCut(newDraft('k'.repeat(8)), cut(1, 3000));
+  draft = markMissing(draft, item(5, 6000));
+  draft = markMissing(draft, item(5, 6000)); // twice is once
+  assert.deepEqual(draft.missing, [{ id: 5, code: 'T-5' }]);
+  assert.deepEqual(planRequest(draft).exclude_item_ids, [5]);
+  assert.equal(planRequest(draft).prefer_item_ids, undefined);
+
+  const plan = { materials: [], products: [] };
+  assert.deepEqual(commitRequest(draft, plan).missing_item_ids, [5]);
+  assert.equal('missing_item_ids' in commitRequest(restoreItem(draft, 5), plan), false);
+});
+
+test('replacing an item skips it and prefers the chosen one', () => {
+  let draft = addCut(newDraft('k'.repeat(8)), cut(1, 3000));
+  draft = replaceItem(draft, 5, 7);
+  assert.deepEqual(planRequest(draft).exclude_item_ids, [5]);
+  assert.deepEqual(planRequest(draft).prefer_item_ids, [7]);
+  assert.ok(hasChoice(draft));
+
+  // Changing the mind: the chosen one is replaced back
+  draft = replaceItem(draft, 7, 5);
+  assert.deepEqual(draft.skipped, [7]);
+  assert.deepEqual(draft.chosen, [5]);
+
+  // The chosen one turns out to be missing too
+  draft = markMissing(draft, item(5, 6000));
+  assert.deepEqual(draft.chosen, []);
+  assert.deepEqual(planRequest(draft).exclude_item_ids, [5, 7]);
+
+  draft = resetChoice(draft);
+  assert.ok(!hasChoice(draft));
+  assert.deepEqual(planRequest(draft).exclude_item_ids, [5]); // missing stays missing
+});
+
+test('the request without any choice is the same as before', () => {
+  const draft = addCut(newDraft('k'.repeat(8)), cut(1, 3000));
+  assert.deepEqual(Object.keys(planRequest(draft)), ['materials', 'products']);
+});
+
+test('replacements are long enough and not cut already', () => {
+  const material = {
+    cuts: [{ item: item(1, 3000), remainder_mm: 500, pieces: [] }, { item: item(2, 6000), remainder_mm: 0, pieces: [] }],
+    free_items: [item(3, 2000), item(1, 3000), item(4, 2500), item(5, 4000), item(2, 6000)],
+  };
+  // Pieces of the first cut take 2500 mm
+  assert.deepEqual(replacementOptions(material, material.cuts[0]).map((i) => i.id), [4, 5]);
+  assert.deepEqual(replacementOptions({ cuts: material.cuts }, material.cuts[0]), []);
+});
+
+test('an old draft without the choice lists loads with empty ones', () => {
+  const old = { key: 'abcdefgh', name: '', note: '', cuts: [], goods: [], nextId: 1 };
+  const loaded = loadDraft(fakeStorage({ assembly_draft: JSON.stringify(old) }));
+  assert.deepEqual([loaded.missing, loaded.skipped, loaded.chosen], [[], [], []]);
+  // Drafts from before customers get an empty one, to be filled in
+  assert.equal(loaded.customer.id, null);
+  assert.equal(loaded.customer.kind, 'person');
+  const odd = { ...old, missing: [{ id: 'x' }, { id: 3, code: 'T-3' }], skipped: [1, 'a'], chosen: null };
+  const cleaned = loadDraft(fakeStorage({ assembly_draft: JSON.stringify(odd) }));
+  assert.deepEqual([cleaned.missing, cleaned.skipped, cleaned.chosen], [[{ id: 3, code: 'T-3' }], [1], []]);
 });

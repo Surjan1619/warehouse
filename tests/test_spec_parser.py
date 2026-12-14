@@ -15,11 +15,11 @@ def by_line(spec, line):
     return row
 
 
-def test_real_specification_heading():
+def test_specification_heading():
     spec = sp.parse_specification(RUB.read_bytes())
-    assert spec.number == "618E/7"
+    assert spec.number == "999E/1"
     assert spec.date == date(2026, 8, 3)
-    assert spec.supplier == 'ООО"Алютех Инкорпорейтед"'
+    assert spec.supplier == 'ООО "Тестовый поставщик"'
     assert len(spec.rows) == 38  # rows 10..47, up to "Итого"
     assert spec.ok
 
@@ -106,3 +106,23 @@ def test_unreadable_files_are_refused(data, message):
         sp.parse_specification(data)
     assert error.value.status_code == 422
     assert error.value.detail == message
+
+
+@pytest.mark.parametrize("path", [RUB, EUR])
+def test_fixtures_hold_no_confidential_data(path):
+    """Only anonymized copies (scripts/anonymize_spec.py) may sit in the repository."""
+    import re
+    import zipfile
+
+    archive = zipfile.ZipFile(path)
+    assert not any(n.startswith(("xl/vbaProject", "xl/printerSettings")) for n in archive.namelist())
+    cells = sp.read_cells(path.read_bytes())
+    header_row = next(r for r, row in cells.items() if "Наименование" in row.values())
+    money = [c for c, title in cells[header_row].items() if re.search(r"цен|стоим|ст-ть|сумм|ндс", title, re.I)]
+    assert money, "the price columns are expected in the header"
+    for row in (r for r in cells if r > header_row):
+        assert all(float(cells[row].get(c, "0")) == 0 for c in money), f"a price is left in row {row}"
+    text = " ".join(v for row in cells.values() for v in row.values())
+    assert "Тестовый поставщик" in text
+    # Bank accounts, VAT and taxpayer numbers of real companies
+    assert not re.search(r"\b[A-Z]{2}\d{2}[A-Z0-9]{20,}\b|УНП|VAT|Р/С", text)

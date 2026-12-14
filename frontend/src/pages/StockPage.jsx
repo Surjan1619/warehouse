@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
+import { Table } from '../components/Table';
 import { STATUS_LABELS } from '../labels';
 import { useAction, useList } from '../hooks';
 import { PAGE_SIZE, metres, pageCount, pageQuery, pageRange } from '../pagination';
@@ -169,7 +170,7 @@ export const StockPage = () => {
               </p>
             ) : (
             <div className="table-wrap">
-              <table className="table">
+              <Table>
                 <thead>
                   <tr>
                     <th>Номер</th>
@@ -223,7 +224,7 @@ export const StockPage = () => {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
             )}
             {!searchNumber && total > PAGE_SIZE && (

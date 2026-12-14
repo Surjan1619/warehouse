@@ -5,7 +5,7 @@ The credentials come from environment variables, so no password is stored in
 the code:
 
     ADMIN_USERNAME  login name, "admin" by default
-    ADMIN_PASSWORD  password, at least 6 characters (required)
+    ADMIN_PASSWORD  password, at least 10 characters (required)
 
 Both can be set in the .env file in the project root.
 If the user already exists, its password is replaced with ADMIN_PASSWORD,
@@ -25,10 +25,9 @@ sys.path.append(PROJECT_ROOT)
 load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
 
 from app.core.db import async_session
-from app.core.security import hash_password
+from app.core.security import MIN_PASSWORD_LENGTH, hash_password
 from app.repo.crud import create_user, get_user_by_username
 
-MIN_PASSWORD_LENGTH = 6
 
 
 async def init_admin(username: str, password: str) -> None:

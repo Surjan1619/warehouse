@@ -1,12 +1,12 @@
-"""Specifications for tests: the supplier's real files and small made-up ones."""
+"""Specifications for tests: anonymized copies of real ones (scripts/anonymize_spec.py) and small made-up ones."""
 import io
 import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 FIXTURES = Path(__file__).parent / "fixtures"
-RUB = FIXTURES / "spec_618E_7_rub.xlsm"
-EUR = FIXTURES / "spec_618E_7_eur.xlsm"
+RUB = FIXTURES / "spec_sample_rub.xlsm"
+EUR = FIXTURES / "spec_sample_eur.xlsm"
 
 HEADER = ["№", "Код", "Артикул", "Наименование", "Цвет", "Длина", "Ед. изм.", "Кол-во"]
 

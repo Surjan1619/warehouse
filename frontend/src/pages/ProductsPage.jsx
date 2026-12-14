@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
+import { Table } from '../components/Table';
 import { useAction, useList } from '../hooks';
 import { amount, unitOf } from '../productOptions';
 
@@ -32,7 +33,7 @@ export const ProductsPage = () => {
           <p className="muted">Товаров пока нет</p>
         ) : (
           <div className="table-wrap">
-            <table className="table">
+            <Table>
               <thead>
                 <tr>
                   <th>Название</th>
@@ -55,7 +56,7 @@ export const ProductsPage = () => {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
         <Messages error={error || loadError} notice={notice} />

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
+import { Table } from '../components/Table';
 import { ACTION_LABELS } from '../labels';
 import { useList } from '../hooks';
 import { describeEvent, lengthOf, subjectOf } from '../journalText';
@@ -115,7 +116,7 @@ export const JournalPage = () => {
               Показано {page.items.length} из {page.total}
             </p>
             <div className="table-wrap">
-              <table className="table">
+              <Table>
                 <thead>
                   <tr>
                     <th>Когда</th>
@@ -140,7 +141,7 @@ export const JournalPage = () => {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
             {page.items.length < page.total && (
               <button type="button" className="btn btn-ghost form-submit" disabled={busy} onClick={loadMore}>

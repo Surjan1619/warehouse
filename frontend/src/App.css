@@ -316,6 +316,23 @@
   flex: 2 1 260px;
 }
 
+/* On a phone a field is never wider than its column: a list with a long
+   option ("Профиль алюминиевый роллетный …") used to widen the whole page */
+.form-row label {
+  min-width: 0;
+}
+
+.form-row input,
+.form-row select {
+  width: 100%;
+  min-width: 0;
+}
+
+select {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
 .section-title {
   margin-top: 1.5rem !important;
 }
@@ -482,9 +499,17 @@ a.btn-ghost {
 
 .card-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 1rem;
+}
+
+/* A heading takes the free room and wraps; it does not push the buttons out */
+.card-head > h2,
+.card-head > .card-hint {
+  flex: 1 1 12rem;
+  min-width: 0;
 }
 
 .inline-filter {
@@ -501,6 +526,7 @@ a.btn-ghost {
 
 .inline-filter select,
 .inline-filter input {
+  min-width: 0;
   padding: 0.35rem 0.6rem;
   background: #1c1c1c;
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -757,92 +783,7 @@ details.more summary {
 }
 
 /* --- Сборка --- */
-.assembly-head {
-  display: flex;
-  gap: 1rem;
-  align-items: flex-end;
-  flex-wrap: wrap;
-}
-
-.assembly-head-fields {
-  display: flex;
-  gap: 1rem;
-  flex: 1;
-  flex-wrap: wrap;
-}
-
-.assembly-head-fields label,
-.assembly-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-  color: #aaa;
-  min-width: 12rem;
-}
-
-.assembly-head-fields label.wide {
-  flex: 1;
-}
-
-.assembly-head input,
-.assembly-form input,
-.assembly-form select,
-.assembly-lines input,
-.assembly-lines select {
-  padding: 0.55rem 0.7rem;
-  background: #2a2a2a;
-  border: 1px solid #3a3a3a;
-  border-radius: 8px;
-  color: #eee;
-  font-size: 0.95rem;
-}
-
-.assembly-grid {
-  display: grid;
-  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
-  gap: 1.2rem;
-  align-items: start;
-}
-
-.assembly-side {
-  display: grid;
-  gap: 1.2rem;
-  position: sticky;
-  top: 1rem;
-}
-
-.assembly-side .card,
-.assembly-grid > .card {
-  margin: 0;
-}
-
-.assembly-form {
-  display: grid;
-  gap: 0.8rem;
-}
-
-.assembly-form-row {
-  display: grid;
-  grid-template-columns: 1fr 6rem;
-  gap: 0.8rem;
-}
-
-.assembly-form-row label {
-  min-width: 0;
-}
-
-.assembly-lines input {
-  width: 7rem;
-  text-align: right;
-}
-
-.assembly-lines input.narrow {
-  width: 4.5rem;
-}
-
-.assembly-lines input[aria-invalid='true'],
-.assembly-form input[aria-invalid='true'] {
+.deck input[aria-invalid='true'] {
   border-color: #ff8080;
 }
 
@@ -894,23 +835,49 @@ details.more summary {
 }
 
 .assembly-done-cut {
-  margin: 0.4rem 0;
-  line-height: 1.9;
+  margin: 0.6rem 0;
 }
 
-.assembly-piece {
-  margin-right: 0.9rem;
+/* Pieces wrap onto new lines one by one; a piece itself stays whole */
+.assembly-pieces {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.assembly-pieces li {
+  padding: 0.3rem 0.55rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  max-width: 100%;
+}
+
+.assembly-goods {
+  margin: 0.35rem 0 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+/* Long names, addresses and codes without spaces break instead of widening the page */
+.assembly-done,
+.deck-card,
+.order-editor-box,
+.selection-sheet {
+  overflow-wrap: anywhere;
+}
+
+/* A button's words stay whole; a button next to a heading keeps its width */
+.btn {
+  overflow-wrap: normal;
+}
+
+.card-head > .btn {
+  flex-shrink: 0;
   white-space: nowrap;
-}
-
-@media (max-width: 860px) {
-  .assembly-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .assembly-side {
-    position: static;
-  }
 }
 
 /* Receiving from a supplier's document */
@@ -952,4 +919,565 @@ details.more summary {
 
 .import-types .form-row {
   align-items: center;
+}
+
+/* Сборка: замена заготовки, которой нет на месте */
+.btn-small {
+  padding: 4px 10px;
+  font-size: 0.85em;
+}
+
+.item-choice-notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 10px;
+}
+
+.missing-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 8px;
+}
+
+/* --- Assembly: the customer --- */
+.customer-fields {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+
+.customer-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: #aaa;
+}
+
+.customer-fields input {
+  font-size: 1rem;
+  padding: 0.6rem 0.7rem;
+}
+
+.customer-suggestions {
+  grid-column: 1 / -1;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.customer-suggestions button {
+  width: 100%;
+  text-align: left;
+  padding: 0.65rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid #4a6fd8;
+  background: rgba(74, 111, 216, 0.12);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.segmented {
+  display: flex;
+  align-self: end;
+  border: 1px solid #555;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.segmented button {
+  flex: 1;
+  padding: 0.6rem 0.8rem;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.segmented button.active {
+  background: #4a6fd8;
+  color: #fff;
+}
+
+/* --- Assembly: the deck of cards --- */
+/* The page is the only thing that scrolls: a card grows with its content.
+   No CSS scroll snapping: with cards of different heights phones jumped and
+   jittered. The page settles on a card in JavaScript (useDeckScroll). */
+
+.deck {
+  max-width: 40rem;
+  margin: 0 auto;
+  display: grid;
+  gap: 0.8rem;
+}
+
+.deck-slide {
+  /* At least one screen, so the next card starts below the fold. svh: the
+     screen with the browser bars shown, which does not change while scrolling
+     (dvh did, and the cards changed height under the finger) */
+  min-height: calc(100vh - 5.5rem);
+  min-height: calc(100svh - 5.5rem);
+  box-sizing: border-box;
+  display: flex;
+  /* Where a button or the settling puts the top of a card */
+  scroll-margin-top: 0.5rem;
+}
+
+.deck-card {
+  flex: 1;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.deck-card.has-problem {
+  border-color: rgba(255, 128, 128, 0.5);
+}
+
+.deck-card .card-head,
+.deck-card .card-hint,
+.deck-card .content h2 {
+  margin: 0;
+}
+
+.content .deck-title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.deck-card input,
+.deck-card select {
+  padding: 0.6rem 0.7rem;
+  background: #2a2a2a;
+  border: 1px solid #3a3a3a;
+  border-radius: 8px;
+  color: #eee;
+  font-size: 1rem;
+}
+
+.deck-form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.deck-form label,
+.deck-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: #aaa;
+  min-width: 0;
+}
+
+.deck-form input {
+  font-size: 1.2rem;
+}
+
+.deck-wide {
+  grid-column: 1 / -1;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #555;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.stepper button {
+  width: 2.75rem;
+  height: 2.75rem;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  border: 0;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+
+.stepper button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.stepper-value {
+  min-width: 2.5rem;
+  text-align: center;
+  font-size: 1.1rem;
+  color: #eee;
+}
+
+.deck-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.deck-lines li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+}
+
+.deck-lines li.taken {
+  border-color: #4a6fd8;
+  background: rgba(74, 111, 216, 0.08);
+}
+
+.deck-lines li.has-error {
+  border-color: rgba(255, 128, 128, 0.6);
+  background: rgba(255, 128, 128, 0.06);
+}
+
+.deck-line-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.link-button {
+  padding: 0;
+  background: none;
+  border: none;
+  color: #8fb0ff;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.deck-search {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.deck-plan .section-title {
+  margin-top: 0;
+}
+
+.deck-cut {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.deck-cut-head {
+  font-weight: 600;
+}
+
+.deck-cut-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.3rem;
+}
+
+.deck-cut-actions select {
+  flex: 1;
+  min-width: 10rem;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.9rem;
+}
+
+.deck-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.deck-submit {
+  width: 100%;
+  font-size: 1.1rem;
+}
+
+.deck-nav {
+  margin-top: auto;
+  padding-top: 0.6rem;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.6rem;
+  text-align: center;
+}
+
+/* Room for the bar at the bottom, so the last card is not under it */
+.content:has(.deck) {
+  padding-bottom: 5rem;
+}
+
+.selection-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  background: #1c1c1c;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom));
+}
+
+.selection-bar-row,
+.selection-sheet {
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.selection-bar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.selection-toggle {
+  flex: 1;
+  text-align: left;
+  padding: 0.6rem 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.selection-sheet {
+  max-height: 55dvh;
+  overflow-y: auto;
+  /* Scrolling the list does not scroll the page behind it */
+  overscroll-behavior: contain;
+  padding: 0.5rem 0 0.75rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.selection-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.selection-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.selection-go {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding: 0.55rem 0.7rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.selection-list .chip-remove {
+  padding: 0.5rem;
+  font-size: 1.3rem;
+}
+
+@media (max-width: 600px) {
+  /* Filters above a list take a whole line each on a phone */
+  .card-head .inline-filter {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+
+  .card-head .inline-filter input,
+  .card-head .inline-filter select {
+    flex: 1;
+  }
+
+  /* Tables (components/Table.jsx): one block per row, each value with its
+     column's heading on the left (data-label, put by tableLabels.js) */
+  .table-stack thead {
+    display: none;
+  }
+
+  .table-stack,
+  .table-stack tbody,
+  .table-stack tr {
+    display: block;
+  }
+
+  .table-stack tr {
+    padding: 0.4rem 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  }
+
+  .table.table-stack td {
+    display: block;
+    padding: 0.25rem 0;
+    border: 0;
+    min-width: 0;
+    max-width: none;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .table.table-stack td::before {
+    content: attr(data-label);
+    float: left;
+    max-width: 50%;
+    margin-right: 0.75rem;
+    color: #999;
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 0.8rem;
+    line-height: 1.6;
+    text-align: left;
+  }
+
+  /* Long text reads from the left, under its heading */
+  .table.table-stack td.wrap,
+  .table.table-stack td.note,
+  .import-table.table-stack td:nth-child(3) {
+    text-align: left;
+  }
+
+  .table.table-stack td.wrap::before,
+  .table.table-stack td.note::before,
+  .import-table.table-stack td:nth-child(3)::before {
+    display: block;
+    float: none;
+    max-width: none;
+  }
+
+  /* No heading (a choice button, the actions): the cell takes the whole line */
+  .table.table-stack td:not([data-label]) {
+    text-align: left;
+  }
+
+  .table.table-stack td:not([data-label])::before {
+    content: none;
+  }
+
+  .table.table-stack td:empty {
+    display: none;
+  }
+
+  .table.table-stack td.actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    width: auto;
+    padding-top: 0.5rem;
+    position: static;
+    background: none;
+    box-shadow: none;
+  }
+
+  .table.table-stack td.actions > * + * {
+    margin-left: 0;
+  }
+
+  .table.table-stack tr.group-start:not(:first-child) {
+    border-top: 1px solid rgba(255, 255, 255, 0.25);
+  }
+
+  .table.table-stack tr.group-start:not(:first-child) td {
+    border-top: 0;
+  }
+
+  .content:has(.deck) {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
+  .deck-card {
+    padding: 1rem;
+  }
+}
+
+/* The worker's order of the assembly cards */
+.order-editor {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+
+.order-editor-box {
+  width: 100%;
+  max-width: 40rem;
+  max-height: 90dvh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 1.2rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  background: #1c1c1c;
+  border-radius: 14px 14px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.order-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.4rem;
+  counter-reset: card;
+}
+
+.order-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  counter-increment: card;
+}
+
+.order-list li::before {
+  content: counter(card) '.';
+  min-width: 1.6rem;
+  color: #888;
+}
+
+.order-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.order-move {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  font-size: 1.1rem;
+}
+
+.order-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }

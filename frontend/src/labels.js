@@ -21,6 +21,7 @@ export const ACTION_LABELS = {
   product_issue: 'Расход товара',
   assemble: 'Сборка',
   import: 'Приход по документу',
+  missing: 'Нет на месте',
   reset: 'Очистка базы',
 };
 
@@ -32,6 +33,8 @@ export const TABLE_LABELS = {
   orders: 'заказов',
   movements: 'движений товаров',
   products: 'товаров',
+  // Not deleted: their quantity was set to 0
+  products_emptied: 'товаров',
   assemblies: 'сборок',
   document_imports: 'документов поставщика',
   materials: 'материалов',
@@ -41,3 +44,9 @@ export const TABLE_LABELS = {
 
 // Groups of data a clearing can delete
 export const CLEAR_GROUP_LABELS = { stock: 'склад', journal: 'журнал', catalog: 'справочники' };
+
+// Same as MIN_PASSWORD_LENGTH in app/core/security.py
+export const MIN_PASSWORD_LENGTH = 10;
+
+// Shown when the server stops password guessing (429)
+export const TOO_MANY_ATTEMPTS = 'Слишком много неудачных попыток. Подождите 15 минут и попробуйте снова.';

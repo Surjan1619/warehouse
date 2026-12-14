@@ -2,10 +2,11 @@
 Clearing the database, for an administrator who confirmed it with their password.
 
 Three groups can be cleared, in any sensible combination:
-- stock: stock items, cuts, assemblies, orders, piece goods and their movements,
-  imported supplier documents;
+- stock: stock items, cuts, assemblies, orders, movements of piece goods,
+  imported supplier documents; the goods themselves stay, with nothing in
+  stock, so a product that comes again is picked from the list (owner, 27.11.2026);
 - journal: the activity journal;
-- catalog: materials, storage locations and product types.
+- catalog: materials, storage locations, product types, the goods and the customers.
 
 Users are never touched, so somebody can always log in afterwards. Rows are
 deleted, not truncated: numbering goes on, so a code like T-000123 written on
@@ -21,6 +22,7 @@ from app.models.Alchemy_models import (
     ActivityEvent,
     Assembly,
     CutOperation,
+    Customer,
     DocumentImport,
     Location,
     Material,
@@ -67,9 +69,9 @@ async def clear_database(
             # The kept journal must not point at rows that go away; its text stays in `details`
             links = {}
             if stock:
-                links.update(stock_item_id=None, cut_operation_id=None, product_id=None)
+                links.update(stock_item_id=None, cut_operation_id=None)
             if catalog:
-                links.update(material_id=None)
+                links.update(material_id=None, product_id=None)
             if links:
                 await db.execute(update(ActivityEvent).values(**links))
 
@@ -80,15 +82,21 @@ async def clear_database(
             deleted["stock_items"] = await _delete(db, StockItem)
             deleted["orders"] = await _delete(db, Order)
             deleted["movements"] = await _delete(db, Movement)
-            deleted["products"] = await _delete(db, Product)
+            if not catalog:
+                emptied = await db.execute(update(Product).where(Product.quantity != 0).values(quantity=0))
+                deleted["products_emptied"] = emptied.rowcount or 0
             deleted["assemblies"] = await _delete(db, Assembly)
             # After the stock items and movements that refer to them
             deleted["document_imports"] = await _delete(db, DocumentImport)
 
         if catalog:
+            # Before the types and locations they refer to; their movements went with the stock
+            deleted["products"] = await _delete(db, Product)
             deleted["materials"] = await _delete(db, Material)
             deleted["locations"] = await _delete(db, Location)
             deleted["product_types"] = await _delete(db, ProductType)
+            # The assemblies made for them went with the stock
+            deleted["customers"] = await _delete(db, Customer)
 
         groups = [name for name, chosen in ((STOCK, stock), (JOURNAL, journal), (CATALOG, catalog)) if chosen]
         activity.add_event(

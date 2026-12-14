@@ -1,38 +1,51 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
+import { CardNav, CardOrderEditor, MaterialCard, SelectionBar, SelectionList, TypeCard } from '../components/AssemblyCards';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
 import { STATUS_LABELS } from '../labels';
 import { useList } from '../hooks';
-import { amount, groupByType, productLabel, unitOf } from '../productOptions';
+import { amount, unitOf } from '../productOptions';
 import {
   addCut,
-  addGoods,
   allLinesValid,
   availableOf,
   commitRequest,
+  goodsQuantity,
+  hasChoice,
   isEmpty,
   loadDraft,
+  markMissing,
   newDraft,
   planRequest,
   planSignature,
   removeLine,
+  replaceItem,
+  replacementOptions,
+  resetChoice,
+  restoreItem,
   saveDraft,
+  setGoodsQuantity,
   totals,
   unplacedOf,
   updateLine,
 } from '../assemblyDraft';
+import { applyOrder, cardAt, deckCards, linesOf, piecesText, selectionRows, settleOffset } from '../assemblyDeck';
+import {
+  changes,
+  createBody,
+  describeCustomer,
+  emptyCustomer,
+  fromServer,
+  isComplete,
+  localPhone,
+  missingFields,
+  searchQuery,
+} from '../customer';
 
 const n = (value) => value.toLocaleString('ru-RU');
 const mm = (value) => `${n(value)} мм`;
-const materialTitle = (m) => [m.name, m.color, m.sku && `арт. ${m.sku}`].filter(Boolean).join(' · ');
-
-const REMAINDER_TEXT = {
-  none: 'без остатка',
-  stock: 'вернётся на склад',
-  scrap: 'уйдёт в отходы',
-};
 
 // Server messages a worker may see here, in Russian
 const translate = (message) => {
@@ -41,159 +54,212 @@ const translate = (message) => {
   if (message.includes('refresh the plan') || message.includes('cannot be cut'))
     return 'Пока вы собирали, одну из заготовок уже взяли. Раскрой пересчитан — проверьте его и завершите ещё раз.';
   if (message.startsWith('Pieces do not fit')) return 'Куски не помещаются в заготовку. Раскрой пересчитан — проверьте его.';
+  if (message.startsWith('A piece marked as missing'))
+    return 'Заготовка отмечена как «нет на месте», но стоит в раскрое. Раскрой пересчитан — проверьте его.';
+  if (message === 'Stock item not found') return 'Одной из отмеченных заготовок больше нет в базе. Уберите её из списка «Нет на месте».';
   if (message.startsWith('Too many pieces')) return 'Слишком много кусков одного материала: не больше 200.';
+  if (message === 'A customer with this phone already exists')
+    return 'Заказчик с таким телефоном уже есть. Сотрите последнюю цифру телефона и наберите её снова — программа подставит его.';
+  if (message === 'Invalid phone number') return 'Проверьте телефон заказчика: нужно от 6 до 15 цифр.';
+  if (message === 'Customer not found')
+    return 'Этого заказчика больше нет в базе. Нажмите «Другой заказчик» и введите его заново.';
   return message;
 };
 
-const emptyCutForm = { material_id: '', length_mm: '', quantity: '1', used: 'used' };
-const emptyGoodsForm = { product_id: '', quantity: '1' };
+// Заказчик: телефон первым — по нему находится уже известный заказчик
+const CustomerCard = ({ customer, onChange, disabled }) => {
+  const [found, setFound] = useState([]);
+  // The query the suggestions were found for; others are stale
+  const [foundFor, setFoundFor] = useState('');
+  const query = searchQuery(customer);
+  const set = (field) => (e) => onChange({ ...customer, [field]: e.target.value });
 
-/** "3 000 + 1 500 × 2": equal lengths are collapsed. */
-const describe = (pieces) => {
-  const counts = new Map();
-  for (const p of pieces) counts.set(p.length_mm, (counts.get(p.length_mm) || 0) + 1);
-  return [...counts].map(([length, count]) => `${n(length)}${count > 1 ? ` × ${count}` : ''}`).join(' + ');
-};
+  useEffect(() => {
+    if (!query) return undefined;
+    let current = true;
+    const timer = setTimeout(() => {
+      api(`/customers/?q=${encodeURIComponent(query)}`)
+        .then((result) => {
+          if (!current) return;
+          setFound(result);
+          setFoundFor(query);
+          // The whole number typed belongs to a known customer: take it without a tap
+          const same = result.find((c) => c.phone === localPhone(query));
+          if (same) onChange(fromServer(same));
+        })
+        .catch(() => {});
+    }, 300);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+    // onChange changes on every render; the search depends on the query only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
 
-// Добавить отрезки: материал, длина, сколько штук, куда пойдут
-const CutForm = ({ materials, onAdd }) => {
-  const [form, setForm] = useState(emptyCutForm);
-  const [error, setError] = useState('');
-  const set = (field) => (e) => setForm({ ...form, [field]: e.target.value });
-  const lengthRef = useRef(null);
-
-  const submit = (e) => {
-    e.preventDefault();
-    const length = Number(form.length_mm);
-    const quantity = Number(form.quantity);
-    if (!Number.isInteger(length) || length <= 0) return setError('Длина — целое число миллиметров больше нуля');
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 200) return setError('Количество — от 1 до 200');
-    setError('');
-    onAdd({ material_id: Number(form.material_id), length_mm: length, quantity, used: form.used === 'used' });
-    // Keep the material and destination: several lengths of one material are typed in a row
-    setForm({ ...form, length_mm: '', quantity: '1' });
-    lengthRef.current?.focus();
-  };
+  const suggestions = query && foundFor === query ? found : [];
+  const missing = missingFields(customer);
+  const company = customer.kind === 'company';
 
   return (
-    <section className="card">
-      <h2>Отрезки</h2>
-      {materials.length === 0 ? (
-        <p className="muted">
-          Материалов нет. Добавьте их в <Link to="/catalog">справочниках</Link>.
-        </p>
-      ) : (
-        <form onSubmit={submit} className="assembly-form">
-          <label>
-            Материал
-            <select value={form.material_id} onChange={set('material_id')} required>
-              <option value="">— выберите —</option>
-              {materials.map((m) => <option key={m.id} value={m.id}>{materialTitle(m)}</option>)}
-            </select>
-          </label>
-          <div className="assembly-form-row">
-            <label>
-              Длина, мм
-              <input
-                ref={lengthRef}
-                type="number"
-                value={form.length_mm}
-                onChange={set('length_mm')}
-                min={1}
-                step={1}
-                required
-                aria-invalid={Boolean(error)}
-              />
-            </label>
-            <label>
-              Штук
-              <input type="number" value={form.quantity} onChange={set('quantity')} min={1} max={200} step={1} required />
-            </label>
-          </div>
-          <label>
-            Куда пойдут
-            <select value={form.used} onChange={set('used')}>
-              <option value="used">В сборку</option>
-              <option value="stock">Вернуть на склад</option>
-            </select>
-          </label>
-          {error && <p className="field-error" role="alert">{error}</p>}
-          <button className="btn" type="submit" disabled={!form.material_id}>Добавить отрезок</button>
-        </form>
-      )}
-    </section>
+    <>
+      <div className="card-head">
+        <h2 className="deck-title">Заказчик</h2>
+        {customer.id !== null && (
+          <button type="button" className="btn btn-ghost btn-small" disabled={disabled} onClick={() => onChange(emptyCustomer())}>
+            Другой заказчик
+          </button>
+        )}
+      </div>
+      {customer.id !== null && <p className="muted card-hint">Заказчик из базы. Если что-то изменилось, исправьте — сохранится при завершении.</p>}
+
+      <div className="customer-fields">
+        <label>
+          Телефон
+          <input
+            type="tel"
+            inputMode="tel"
+            autoComplete="off"
+            value={customer.phone}
+            placeholder="091 12 34 56"
+            maxLength={30}
+            disabled={disabled}
+            onChange={set('phone')}
+          />
+        </label>
+
+        {suggestions.length > 0 && (
+          <ul className="customer-suggestions" aria-label="Найденные заказчики">
+            {suggestions.slice(0, 5).map((c) => (
+              <li key={c.id}>
+                <button type="button" disabled={disabled} onClick={() => onChange(fromServer(c))}>
+                  {describeCustomer(c)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="segmented" role="radiogroup" aria-label="Кто заказчик">
+          {[['person', 'Клиент'], ['company', 'Компания']].map(([kind, title]) => (
+            <button
+              key={kind}
+              type="button"
+              role="radio"
+              aria-checked={customer.kind === kind}
+              className={customer.kind === kind ? 'active' : ''}
+              disabled={disabled}
+              onClick={() => onChange({ ...customer, kind })}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+
+        <label>
+          {company ? 'Название компании' : 'Имя'}
+          <input type="text" value={customer.name} maxLength={150} disabled={disabled} onChange={set('name')} />
+        </label>
+        <label>
+          Адрес
+          <input type="text" value={customer.address} maxLength={300} disabled={disabled} onChange={set('address')} />
+        </label>
+        <label>
+          Примечание
+          <input type="text" value={customer.note} maxLength={500} disabled={disabled} onChange={set('note')} />
+        </label>
+      </div>
+
+      {missing.length > 0 && <p className="muted card-hint">Заполните: {missing.join(', ')}.</p>}
+    </>
   );
 };
 
-// Добавить штучный товар со склада
-const GoodsForm = ({ products, draft, onAdd }) => {
-  const [form, setForm] = useState(emptyGoodsForm);
-  const set = (field) => (e) => setForm({ ...form, [field]: e.target.value });
+// How long scrolling must have stopped before the page settles on a card
+const SETTLE_DELAY_MS = 200;
 
-  const product = products.find((p) => p.id === Number(form.product_id));
-  const available = product?.quantity ?? 0;
-  // What is already in the draft counts against the stock too
-  const inDraft = draft.goods.find((l) => l.product_id === product?.id)?.quantity ?? 0;
-  const quantity = Number(form.quantity);
-  const tooMany = Boolean(product) && quantity + inDraft > available;
-  const inStock = products.filter((p) => (p.quantity ?? 0) > 0);
+/**
+ * The page is the only thing that scrolls. This keeps `current` (the card on
+ * screen) up to date and, once the worker has let go and scrolling has
+ * stopped with the edge between two cards on screen, brings one of them into
+ * place (settleOffset in assemblyDeck.js). It never moves the page while a
+ * finger is on the screen, while a field is being typed in (the keyboard is
+ * open), while the page is moving by itself, or when only a tap happened.
+ */
+const useDeckScroll = (deckRef, setCurrent, state) => {
+  useEffect(() => {
+    let frame = 0;
+    let timer = 0;
+    let touching = false;
+    let moved = false;
+    const slides = () => [...(deckRef.current?.children ?? [])];
+    // The bar at the bottom covers the end of the screen
+    const screen = () => window.innerHeight - (document.querySelector('.selection-bar')?.offsetHeight ?? 0);
 
-  const submit = (e) => {
-    e.preventDefault();
-    if (tooMany || !Number.isInteger(quantity) || quantity < 1) return;
-    onAdd({ product_id: product.id, quantity });
-    setForm(emptyGoodsForm);
-  };
+    const settle = () => {
+      timer = 0;
+      if (touching || state.current.paused || performance.now() < state.current.autoUntil) return;
+      if (document.activeElement?.matches('input, select, textarea')) return;
+      const offset = settleOffset(
+        slides().map((slide) => slide.getBoundingClientRect()),
+        screen(),
+      );
+      if (offset === 0) return;
+      state.current.autoUntil = performance.now() + 700;
+      window.scrollBy({ top: offset, behavior: 'smooth' });
+    };
+    const settleLater = () => {
+      clearTimeout(timer);
+      timer = setTimeout(settle, SETTLE_DELAY_MS);
+    };
+    const update = () => {
+      frame = 0;
+      setCurrent(cardAt(slides().map((slide) => slide.getBoundingClientRect().top), window.innerHeight / 3));
+    };
 
-  return (
-    <section className="card">
-      <h2>Товары со склада</h2>
-      {inStock.length === 0 ? (
-        <p className="muted">На складе нет штучных товаров.</p>
-      ) : (
-        <form onSubmit={submit} className="assembly-form">
-          <label>
-            Товар
-            <select value={form.product_id} onChange={set('product_id')} required>
-              <option value="">— выберите —</option>
-              {groupByType(inStock).map((group) => (
-                <optgroup key={group.title} label={group.title}>
-                  {group.items.map((p) => <option key={p.id} value={p.id}>{productLabel(p)}</option>)}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-          <label>
-            Количество{product && `, ${unitOf(product)}`}
-            <input
-              type="number"
-              value={form.quantity}
-              onChange={set('quantity')}
-              min={1}
-              step={1}
-              required
-              aria-invalid={tooMany}
-            />
-          </label>
-          {product && (
-            <p className={tooMany ? 'field-error' : 'muted field-hint'} role={tooMany ? 'alert' : undefined}>
-              На складе {amount(available, unitOf(product))}{inDraft > 0 && `, уже в сборке ${inDraft}`}
-              {tooMany && ` — можно добавить не больше ${Math.max(available - inDraft, 0)}`}
-            </p>
-          )}
-          <button className="btn" type="submit" disabled={!product || tooMany}>Добавить товар</button>
-        </form>
-      )}
-    </section>
-  );
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+      moved = true;
+      settleLater();
+    };
+    const onTouchStart = () => {
+      touching = true;
+      moved = false;
+      clearTimeout(timer);
+    };
+    const onTouchEnd = () => {
+      touching = false;
+      // A tap (a button, a field) is not a scroll: nothing to settle
+      if (moved) settleLater();
+    };
+
+    const options = { passive: true };
+    window.addEventListener('scroll', onScroll, options);
+    window.addEventListener('touchstart', onTouchStart, options);
+    window.addEventListener('touchend', onTouchEnd, options);
+    window.addEventListener('touchcancel', onTouchEnd, options);
+    return () => {
+      window.removeEventListener('scroll', onScroll, options);
+      window.removeEventListener('touchstart', onTouchStart, options);
+      window.removeEventListener('touchend', onTouchEnd, options);
+      window.removeEventListener('touchcancel', onTouchEnd, options);
+      clearTimeout(timer);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [deckRef, setCurrent, state]);
 };
 
 /**
- * Сборка: всё, что берётся со склада для одного изделия (например, ворот), в одном окне.
- * Слева добавляются отрезки и товары, справа — общий список расхода с раскроем,
- * который считает сервер (POST /assemblies/plan). Пока сборка не завершена, склад
- * не меняется: черновик хранится в браузере. «Завершить сборку» выполняет все
- * резки и списания одной транзакцией (POST /assemblies).
+ * Сборка: всё, что берётся со склада для одного изделия (например, ворот), — колода
+ * карточек для телефона. Первая — заказчик, дальше по одной на каждый материал
+ * (длины вводит работник, раскрой считает сервер: POST /assemblies/plan), потом по
+ * одной на каждый тип товаров (−/+), последняя — итог и «Собрать». Карточки
+ * листаются вниз вместе со страницей (своей прокрутки у карточек нет, чтобы
+ * длинная карточка не перехватывала жест); остановились между карточками —
+ * страница доезжает до одной из них (useDeckScroll). Полоска внизу показывает,
+ * сколько взято. Пока сборка не
+ * завершена, склад не меняется: черновик хранится в браузере. Завершение выполняет
+ * все резки и списания одной транзакцией (POST /assemblies).
  */
 export const AssemblyPage = () => {
   const [materials, , materialsError] = useList('/materials/');
@@ -210,12 +276,77 @@ export const AssemblyPage = () => {
   const [error, setError] = useState('');
   // The assembly just finished, shown until a new one is started
   const [done, setDone] = useState(null);
+  const deckRef = useRef(null);
+  const [current, setCurrent] = useState(0);
+
+  // paused: the page must not move by itself (the order window is open);
+  // autoUntil: the page is moving by itself until then (a button pressed)
+  const scrollState = useRef({ paused: false, autoUntil: 0 });
+  useDeckScroll(deckRef, setCurrent, scrollState);
+  // The worker's own order of the cards, kept on the server; empty: the program's order
+  const [order, setOrder] = useState([]);
+  const [editingOrder, setEditingOrder] = useState(false);
+  const [orderBusy, setOrderBusy] = useState(false);
+  const [orderError, setOrderError] = useState('');
+
+  useEffect(() => {
+    let current = true;
+    api('/assemblies/card-order')
+      .then((result) => current && setOrder(result.keys))
+      // Without it the program's order is used: the page works all the same
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    scrollState.current.paused = editingOrder;
+  }, [editingOrder]);
+
+  const saveOrder = async (keys) => {
+    setOrderBusy(true);
+    setOrderError('');
+    try {
+      const result = await api('/assemblies/card-order', { method: 'PUT', body: { keys } });
+      setOrder(result.keys);
+      setEditingOrder(false);
+    } catch (err) {
+      setOrderError(`Не удалось сохранить порядок: ${err.message}`);
+    } finally {
+      setOrderBusy(false);
+    }
+  };
+
+  // Whatever changed it, the draft on screen is the one kept in the browser
+  useEffect(() => saveDraft(draft), [draft]);
 
   const setDraft = (next) => {
     setDraftState(next);
-    saveDraft(next);
     setConfirming(false);
     setError('');
+  };
+
+  // From the latest draft: a found customer may arrive while the worker is still typing
+  const setCustomer = (customer) => {
+    setDraftState((previous) => ({ ...previous, customer }));
+    setError('');
+  };
+
+  // A new customer is created, a corrected one updated; returns the id to finish with
+  const saveCustomer = async () => {
+    const { customer } = draft;
+    if (customer.id === null) {
+      const saved = await api('/customers/', { method: 'POST', body: createBody(customer) });
+      setCustomer(fromServer(saved));
+      return saved.id;
+    }
+    const corrected = changes(customer);
+    if (corrected) {
+      const saved = await api(`/customers/${customer.id}`, { method: 'PATCH', body: corrected });
+      setCustomer(fromServer(saved));
+    }
+    return customer.id;
   };
 
   const signature = planSignature(draft);
@@ -244,11 +375,39 @@ export const AssemblyPage = () => {
   }, [signature, hasLines, refresh]);
 
   const fresh = hasLines && plan !== null && planFor === signature;
-  const ready = fresh && plan.ok && allLinesValid(draft);
+  const customerReady = isComplete(draft.customer);
+  const ready = fresh && plan.ok && allLinesValid(draft) && customerReady;
 
-  const materialOf = (id) => materials.find((m) => m.id === id);
-  const productOf = (id) => products.find((p) => p.id === id);
+  const cards = applyOrder(deckCards(materials, products, draft), order);
+  const finalIndex = cards.length - 1;
+  const rows = selectionRows(draft, cards, materials, products);
   const sum = totals(draft);
+
+  const productOf = (id) => products.find((p) => p.id === id);
+  // What the plan knows is newer than the list loaded with the page
+  const availableFor = (product) => (fresh ? availableOf(plan, product.id) : null) ?? product.quantity ?? 0;
+  const plannedOf = (materialId) => {
+    const planned = fresh ? plan.materials.find((m) => m.material.id === materialId) : null;
+    return planned && { ...planned, cuts: planned.cuts.map((c) => ({ ...c, options: replacementOptions(planned, c) })) };
+  };
+  const hasProblem = (card) =>
+    fresh &&
+    linesOf(draft, card).some((line) =>
+      card.kind === 'material'
+        ? unplacedOf(plan, line) > 0
+        : line.quantity > availableFor(productOf(line.product_id) ?? { id: line.product_id }),
+    );
+  const problemIndex = cards.findIndex(hasProblem);
+
+  // The page is the only thing that scrolls: a card inside a scrolling deck
+  // took the swipes for itself once it grew long. Go to a card by scrolling the page.
+  const goTo = (index) => {
+    const slide = deckRef.current?.children[Math.max(index, 0)];
+    if (!slide) return;
+    // The page is moving by itself: no settling on the way
+    scrollState.current.autoUntil = performance.now() + 1200;
+    slide.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const resetPlan = () => {
     setPlan(null);
@@ -260,6 +419,7 @@ export const AssemblyPage = () => {
     setDraft(newDraft());
     resetPlan();
     setDone(null);
+    goTo(0);
   };
 
   const finish = async () => {
@@ -267,11 +427,13 @@ export const AssemblyPage = () => {
     setBusy(true);
     setError('');
     try {
-      const assembly = await api('/assemblies/', { method: 'POST', body: commitRequest(draft, plan) });
+      const customerId = await saveCustomer();
+      const assembly = await api('/assemblies/', { method: 'POST', body: commitRequest(draft, plan, customerId) });
       setDone(assembly);
       // A new key: the next assembly must not be mistaken for a repeat of this one
       setDraft(newDraft());
       resetPlan();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       await reloadProducts();
     } catch (err) {
       setError(translate(err.message));
@@ -285,7 +447,175 @@ export const AssemblyPage = () => {
     }
   };
 
-  const plannedCuts = fresh ? plan.materials.flatMap((m) => m.cuts.map((c) => ({ ...c, material: m.material }))) : [];
+  const cutActions = {
+    add: (line) => setDraft(addCut(draft, line)),
+    update: (id, change) => setDraft(updateLine(draft, 'cuts', id, change)),
+    remove: (id) => setDraft(removeLine(draft, 'cuts', id)),
+    missing: (item) => setDraft(markMissing(draft, item)),
+    replace: (itemId, replacementId) => setDraft(replaceItem(draft, itemId, replacementId)),
+  };
+  const removeRow = (kind, id) => setDraft(removeLine(draft, kind, id));
+
+  const navOf = (index, taken) => <CardNav index={index} count={cards.length} taken={taken} onGo={goTo} />;
+
+  const slide = (card, index) => {
+    if (card.kind === 'customer') {
+      return (
+        <>
+          <CustomerCard customer={draft.customer} onChange={setCustomer} disabled={busy} />
+          <div className="customer-fields deck-assembly">
+            <label>
+              Что собираем
+              <input
+                type="text"
+                value={draft.name}
+                placeholder="Например: ворота 3 × 2,7 м"
+                maxLength={150}
+                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              />
+            </label>
+            <label>
+              Примечание к сборке
+              <input type="text" value={draft.note} maxLength={500} onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
+            </label>
+          </div>
+          {materials.length === 0 && (
+            <p className="muted card-hint">
+              Материалов нет. Добавьте их в <Link to="/catalog">справочниках</Link>.
+            </p>
+          )}
+          <div className="deck-buttons">
+            <button type="button" className="btn btn-ghost" onClick={startNew} disabled={busy}>
+              Новая сборка
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                setOrderError('');
+                setEditingOrder(true);
+              }}
+            >
+              Порядок карточек
+            </button>
+          </div>
+          {navOf(index, customerReady)}
+        </>
+      );
+    }
+    if (card.kind === 'material') {
+      return (
+        <MaterialCard
+          material={card.material}
+          lines={linesOf(draft, card)}
+          planned={plannedOf(card.material.id)}
+          planState={{ fresh, error: planError }}
+          chosen={draft.chosen}
+          unplaced={(line) => (fresh ? unplacedOf(plan, line) : 0)}
+          actions={cutActions}
+          nav={navOf(index, linesOf(draft, card).length > 0)}
+        />
+      );
+    }
+    if (card.kind === 'type') {
+      return (
+        <TypeCard
+          title={card.title}
+          products={card.products}
+          quantityOf={(id) => goodsQuantity(draft, id)}
+          availableOf={availableFor}
+          onSet={(id, quantity) => setDraft(setGoodsQuantity(draft, id, quantity))}
+          nav={navOf(index, linesOf(draft, card).length > 0)}
+        />
+      );
+    }
+    return (
+      <>
+        <h2 className="deck-title">Итог{draft.name.trim() && `: ${draft.name.trim()}`}</h2>
+        {customerReady && <p className="muted">Заказчик: {describeCustomer(draft.customer)}</p>}
+        <SelectionList rows={rows} onGo={goTo} onRemove={removeRow} />
+
+        {(sum.materials.size > 0 || sum.goods > 0) && (
+          <div className="cut-summary">
+            {[...sum.materials].map(([id, t]) => (
+              <div key={id}>
+                {materials.find((m) => m.id === id)?.name ?? `Материал №${id}`}: <b>{t.pieces} шт.</b>, {mm(t.length_mm)}
+                {t.used_mm !== t.length_mm && <span className="muted"> (в сборку {mm(t.used_mm)})</span>}
+              </div>
+            ))}
+            {sum.goods > 0 && (
+              <div>
+                Товаров: <b>{draft.goods.length} наим.</b>
+              </div>
+            )}
+          </div>
+        )}
+
+        {(draft.missing.length > 0 || hasChoice(draft)) && (
+          <div className="item-choice-notes">
+            {draft.missing.length > 0 && (
+              <div>
+                <b>Нет на месте:</b>{' '}
+                {draft.missing.map((m) => (
+                  <span key={m.id} className="missing-item">
+                    <span className="code">{m.code}</span>
+                    <button
+                      type="button"
+                      className="chip-remove"
+                      title="Нашлась — снова можно резать"
+                      aria-label={`${m.code} нашлась`}
+                      onClick={() => setDraft(restoreItem(draft, m.id))}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                <div className="small muted">
+                  Эти заготовки не будут резаться. При завершении сборки они попадут в журнал для проверки.
+                </div>
+              </div>
+            )}
+            {hasChoice(draft) && (
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => setDraft(resetChoice(draft))}>
+                Подобрать заново
+              </button>
+            )}
+          </div>
+        )}
+
+        {!customerReady && (
+          <p className="field-error">
+            Укажите заказчика: {missingFields(draft.customer).join(', ')}.{' '}
+            <button type="button" className="link-button" onClick={() => goTo(0)}>
+              К заказчику ↑
+            </button>
+          </p>
+        )}
+        {!allLinesValid(draft) && <p className="field-error">Заполните длину и количество во всех строках.</p>}
+        {hasLines && !fresh && <p className={planError ? 'field-error' : 'muted'}>{planError || 'Считаем раскрой…'}</p>}
+        {fresh && !plan.ok && (
+          <p className="field-error">
+            Материала или товара не хватает.{' '}
+            {problemIndex >= 0 && (
+              <button type="button" className="link-button" onClick={() => goTo(problemIndex)}>
+                Показать ↑
+              </button>
+            )}
+          </p>
+        )}
+        {error && <p className="error" role="alert">{error}</p>}
+
+        {confirming && ready ? (
+          <Summary plan={plan} draft={draft} busy={busy} onConfirm={finish} onBack={() => setConfirming(false)} />
+        ) : (
+          <button type="button" className="btn form-submit deck-submit" disabled={!ready || busy} onClick={() => setConfirming(true)}>
+            Собрать
+          </button>
+        )}
+        {navOf(index, false)}
+      </>
+    );
+  };
 
   return (
     <Layout title="Сборка">
@@ -293,276 +623,31 @@ export const AssemblyPage = () => {
 
       {done && <DoneCard assembly={done} onClose={() => setDone(null)} />}
 
-      <section className="card assembly-head">
-        <div className="assembly-head-fields">
-          <label>
-            Что собираем
-            <input
-              type="text"
-              value={draft.name}
-              placeholder="Например: ворота для Иванова"
-              maxLength={150}
-              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-            />
-          </label>
-          <label className="wide">
-            Примечание
-            <input
-              type="text"
-              value={draft.note}
-              maxLength={500}
-              onChange={(e) => setDraft({ ...draft, note: e.target.value })}
-            />
-          </label>
-        </div>
-        <button type="button" className="btn btn-ghost" onClick={startNew} disabled={busy}>
-          Новая сборка
-        </button>
-      </section>
-
-      <div className="assembly-grid">
-        <div className="assembly-side">
-          <CutForm materials={materials} onAdd={(line) => setDraft(addCut(draft, line))} />
-          <GoodsForm products={products} draft={draft} onAdd={(line) => setDraft(addGoods(draft, line))} />
-        </div>
-
-        <section className="card assembly-list">
-          <h2>Список расхода</h2>
-          {isEmpty(draft) ? (
-            <p className="muted">
-              Добавьте слева отрезки и товары. Пока сборка не завершена, со склада ничего не списывается.
-            </p>
-          ) : (
-            <>
-              {draft.cuts.length > 0 && (
-                <>
-                  <h3 className="section-title">Отрезки</h3>
-                  <div className="table-wrap">
-                    <table className="table assembly-lines">
-                      <thead>
-                        <tr>
-                          <th>Материал</th>
-                          <th className="num">Длина, мм</th>
-                          <th className="num">Штук</th>
-                          <th>Куда</th>
-                          <th></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {draft.cuts.map((line) => {
-                          const missing = fresh ? unplacedOf(plan, line) : 0;
-                          const material = materialOf(line.material_id);
-                          return (
-                            <tr key={line.id} className={missing ? 'has-error' : ''}>
-                              <td>
-                                {material ? material.name : `Материал №${line.material_id}`}
-                                {missing > 0 && (
-                                  <div className="field-error" role="alert">
-                                    {missing === line.quantity ? 'Не хватает' : `Не хватает ${missing} из ${line.quantity}`}
-                                    : нет свободной заготовки такой длины
-                                  </div>
-                                )}
-                              </td>
-                              <td className="num">
-                                <input
-                                  type="number"
-                                  aria-label="Длина, мм"
-                                  value={line.length_mm || ''}
-                                  min={1}
-                                  step={1}
-                                  aria-invalid={!(line.length_mm > 0)}
-                                  onChange={(e) =>
-                                    setDraft(updateLine(draft, 'cuts', line.id, { length_mm: Number(e.target.value) }))
-                                  }
-                                />
-                              </td>
-                              <td className="num">
-                                <input
-                                  type="number"
-                                  aria-label="Штук"
-                                  className="narrow"
-                                  value={line.quantity || ''}
-                                  min={1}
-                                  max={200}
-                                  step={1}
-                                  aria-invalid={!(line.quantity > 0)}
-                                  onChange={(e) =>
-                                    setDraft(updateLine(draft, 'cuts', line.id, { quantity: Number(e.target.value) }))
-                                  }
-                                />
-                              </td>
-                              <td>
-                                <select
-                                  aria-label="Куда"
-                                  value={line.used ? 'used' : 'stock'}
-                                  onChange={(e) =>
-                                    setDraft(updateLine(draft, 'cuts', line.id, { used: e.target.value === 'used' }))
-                                  }
-                                >
-                                  <option value="used">В сборку</option>
-                                  <option value="stock">На склад</option>
-                                </select>
-                              </td>
-                              <td className="actions">
-                                <button
-                                  type="button"
-                                  className="chip-remove"
-                                  title="Убрать"
-                                  aria-label="Убрать"
-                                  onClick={() => setDraft(removeLine(draft, 'cuts', line.id))}
-                                >
-                                  ×
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <h3 className="section-title">Раскрой</h3>
-                  {!fresh ? (
-                    <p className={planError ? 'field-error' : 'muted'}>{planError || 'Считаем раскрой…'}</p>
-                  ) : plannedCuts.length === 0 ? (
-                    <p className="muted">Ни один отрезок не помещается в заготовки на складе.</p>
-                  ) : (
-                    <div className="table-wrap">
-                      <table className="table">
-                        <thead>
-                          <tr>
-                            <th>Заготовка</th>
-                            <th className="num">Длина, мм</th>
-                            <th>Место</th>
-                            <th>Куски, мм</th>
-                            <th className="num">Остаток, мм</th>
-                            <th>Что с остатком</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {plannedCuts.map((c) => (
-                            <tr key={c.item.id}>
-                              <td>
-                                <span className="code">{c.item.code}</span>
-                                <div className="muted small">{c.material.name}</div>
-                              </td>
-                              <td className="num">{n(c.item.length_mm)}</td>
-                              <td>{c.item.location?.name || '—'}</td>
-                              <td className="wrap">{describe(c.pieces)}</td>
-                              <td className="num">{n(c.remainder_mm)}</td>
-                              <td className={c.remainder_fate === 'scrap' ? 'warn' : 'muted'}>
-                                {REMAINDER_TEXT[c.remainder_fate]}
-                                {c.kerf_loss_mm > 0 && <div className="small">пропил {mm(c.kerf_loss_mm)}</div>}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </>
-              )}
-
-              {draft.goods.length > 0 && (
-                <>
-                  <h3 className="section-title">Товары</h3>
-                  <div className="table-wrap">
-                    <table className="table assembly-lines">
-                      <thead>
-                        <tr>
-                          <th>Товар</th>
-                          <th className="num">Кол-во</th>
-                          <th className="num">На складе</th>
-                          <th></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {draft.goods.map((line) => {
-                          const product = productOf(line.product_id);
-                          const known = fresh ? availableOf(plan, line.product_id) : null;
-                          const available = known ?? product?.quantity ?? 0;
-                          const short = line.quantity > available;
-                          return (
-                            <tr key={line.id} className={short ? 'has-error' : ''}>
-                              <td>
-                                {product ? product.name : `Товар №${line.product_id}`}
-                                {short && (
-                                  <div className="field-error" role="alert">
-                                    На складе только {amount(available, unitOf(product))}
-                                  </div>
-                                )}
-                              </td>
-                              <td className="num">
-                                <input
-                                  type="number"
-                                  aria-label="Количество"
-                                  className="narrow"
-                                  value={line.quantity || ''}
-                                  min={1}
-                                  step={1}
-                                  aria-invalid={short || !(line.quantity > 0)}
-                                  onChange={(e) =>
-                                    setDraft(updateLine(draft, 'goods', line.id, { quantity: Number(e.target.value) }))
-                                  }
-                                />
-                              </td>
-                              <td className="num">{amount(available, unitOf(product))}</td>
-                              <td className="actions">
-                                <button
-                                  type="button"
-                                  className="chip-remove"
-                                  title="Убрать"
-                                  aria-label="Убрать"
-                                  onClick={() => setDraft(removeLine(draft, 'goods', line.id))}
-                                >
-                                  ×
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-
-              <div className="cut-summary">
-                {[...sum.materials].map(([id, t]) => (
-                  <div key={id}>
-                    {materialOf(id)?.name ?? `Материал №${id}`}: <b>{t.pieces} шт.</b>, {mm(t.length_mm)}
-                    {t.used_mm !== t.length_mm && <span className="muted"> (в сборку {mm(t.used_mm)})</span>}
-                  </div>
-                ))}
-                {sum.goods > 0 && (
-                  <div>
-                    Товаров: <b>{draft.goods.length} наим.</b>
-                  </div>
-                )}
-              </div>
-
-              {!allLinesValid(draft) && <p className="field-error">Заполните длину и количество во всех строках.</p>}
-              {fresh && !plan.ok && (
-                <p className="field-error">Материала или товара не хватает — исправьте строки, отмеченные красным.</p>
-              )}
-              {error && <p className="error" role="alert">{error}</p>}
-
-              {confirming && ready ? (
-                <Summary plan={plan} draft={draft} busy={busy} onConfirm={finish} onBack={() => setConfirming(false)} />
-              ) : (
-                <button
-                  type="button"
-                  className="btn form-submit"
-                  disabled={!ready || busy}
-                  onClick={() => setConfirming(true)}
-                >
-                  Завершить сборку
-                </button>
-              )}
-            </>
-          )}
-        </section>
+      <div className="deck" ref={deckRef} aria-label="Карточки сборки">
+        {cards.map((card, index) => (
+          <section
+            key={card.key}
+            className="deck-slide"
+            aria-current={index === current ? 'step' : undefined}
+            aria-label={`Карточка ${index + 1} из ${cards.length}`}
+          >
+            <div className={`card deck-card${hasProblem(card) ? ' has-problem' : ''}`}>{slide(card, index)}</div>
+          </section>
+        ))}
       </div>
+
+      <SelectionBar rows={rows} onGo={goTo} onRemove={removeRow} finalIndex={finalIndex} />
+
+      {editingOrder && (
+        <CardOrderEditor
+          cards={cards}
+          busy={orderBusy}
+          error={orderError}
+          onSave={saveOrder}
+          onReset={() => saveOrder([])}
+          onClose={() => setEditingOrder(false)}
+        />
+      )}
     </Layout>
   );
 };
@@ -582,6 +667,9 @@ const Summary = ({ plan, draft, busy, onConfirm, onBack }) => {
     <div className="assembly-summary" role="region" aria-label="Итог сборки">
       <h3>Проверьте перед завершением{name && `: ${name}`}</h3>
       <ul>
+        <li>
+          <b>Заказчик:</b> {describeCustomer(draft.customer)}
+        </li>
         {cuts.length > 0 && (
           <li>
             <b>Разрезать заготовки ({cuts.length}):</b>{' '}
@@ -590,12 +678,12 @@ const Summary = ({ plan, draft, busy, onConfirm, onBack }) => {
         )}
         {usedPieces.length > 0 && (
           <li>
-            <b>В сборку кусков: {usedPieces.length}</b> — {describe(usedPieces)} мм, всего {mm(usedLength)}
+            <b>В сборку кусков: {usedPieces.length}</b> — {piecesText(usedPieces)} мм, всего {mm(usedLength)}
           </li>
         )}
         {keptPieces.length > 0 && (
           <li>
-            <b>На склад кусков: {keptPieces.length}</b> — {describe(keptPieces)} мм
+            <b>На склад кусков: {keptPieces.length}</b> — {piecesText(keptPieces)} мм
           </li>
         )}
         {kept.length > 0 && (
@@ -606,6 +694,11 @@ const Summary = ({ plan, draft, busy, onConfirm, onBack }) => {
         {scrap.length > 0 && (
           <li className="warn">
             <b>В отходы:</b> {scrap.map((c) => mm(c.remainder_mm)).join(', ')}
+          </li>
+        )}
+        {draft.missing.length > 0 && (
+          <li>
+            <b>Отметить в журнале как ненайденные:</b> {draft.missing.map((m) => m.code).join(', ')}
           </li>
         )}
         {plan.products.length > 0 && (
@@ -619,14 +712,16 @@ const Summary = ({ plan, draft, busy, onConfirm, onBack }) => {
           {busy ? 'Сохраняем…' : 'Подтвердить и завершить'}
         </button>
         <button type="button" className="btn btn-ghost" disabled={busy} onClick={onBack}>
-          Назад к списку
+          Назад
         </button>
       </div>
     </div>
   );
 };
 
-// Что получилось: номера кусков, чтобы подписать их, и списанные товары
+// Что получилось: номера кусков, чтобы подписать их, и списанные товары.
+// Куски — отдельные плашки, которые переносятся: одна длинная строка из
+// номеров раздвигала страницу на телефоне
 const DoneCard = ({ assembly, onClose }) => (
   <section className="card assembly-done" role="status">
     <div className="card-head">
@@ -637,19 +732,36 @@ const DoneCard = ({ assembly, onClose }) => (
         Скрыть
       </button>
     </div>
+    {assembly.customer && <p>Заказчик: {describeCustomer(assembly.customer)}</p>}
+    {assembly.cuts.length > 0 && (
+      <p className="muted small">Подпишите номера на кусках, которые возвращаются на склад.</p>
+    )}
     {assembly.cuts.map((cut) => (
       <div key={cut.id} className="assembly-done-cut">
-        <span className="code">{cut.source_item.code}</span> разрезана на:{' '}
-        {cut.results.map((r) => (
-          <span key={r.id} className="assembly-piece">
-            <span className="code">{r.code}</span> {mm(r.length_mm)}{' '}
-            <span className={`status status-${r.status}`}>{STATUS_LABELS[r.status] || r.status}</span>
-          </span>
-        ))}
+        <div>
+          Из <span className="code">{cut.source_item.code}</span>:
+        </div>
+        <ul className="assembly-pieces">
+          {cut.results.map((r) => (
+            <li key={r.id}>
+              <span className="code">{r.code}</span> {mm(r.length_mm)}{' '}
+              <span className={`status status-${r.status}`}>{STATUS_LABELS[r.status] || r.status}</span>
+            </li>
+          ))}
+        </ul>
       </div>
     ))}
     {assembly.goods.length > 0 && (
-      <p>Списано: {assembly.goods.map((g) => `${g.product.name} — ${amount(g.quantity, unitOf(g.product))}`).join(', ')}</p>
+      <>
+        <div>Списано:</div>
+        <ul className="assembly-goods">
+          {assembly.goods.map((g) => (
+            <li key={g.product.id}>
+              {g.product.name} — {amount(g.quantity, unitOf(g.product))}
+            </li>
+          ))}
+        </ul>
+      </>
     )}
   </section>
 );

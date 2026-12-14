@@ -32,10 +32,14 @@ PRODUCT_ISSUE = "product_issue"
 # Each of its rows is journalled too, as `receive` or `product_receive`.
 IMPORT = "import"
 
+# A stock item was not found in place while assembling; the item is not changed,
+# the entry is for an administrator to check. Details tell the assembly and the code.
+MISSING = "missing"
+
 # An administrator cleared the database; details list the groups and the deleted rows
 RESET = "reset"
 
-ACTIONS = frozenset({RECEIVE, CUT, USE, SCRAP, ASSEMBLE, PRODUCT_RECEIVE, PRODUCT_ISSUE, IMPORT, RESET})
+ACTIONS = frozenset({RECEIVE, CUT, USE, SCRAP, ASSEMBLE, PRODUCT_RECEIVE, PRODUCT_ISSUE, IMPORT, MISSING, RESET})
 
 EVENT_LOAD = (
     joinedload(ActivityEvent.user),

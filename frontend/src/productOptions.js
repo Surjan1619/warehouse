@@ -14,10 +14,29 @@ export const unitOf = (p) => p?.unit || 'шт';
 /** "5 шт.", "100 пар", "60 кмт". */
 export const amount = (n, unit = 'шт') => `${n ?? 0} ${unit === 'шт' ? 'шт.' : unit}`;
 
-/** "Ролик · Ролики — 100 пар (Стеллаж А)"; the type is left out when there is none. */
+/**
+ * "Ролик · Ролики — 100 пар (Стеллаж А)"; the type is left out when there is none.
+ * A product that ran out says so: it is kept to be picked again when it comes back.
+ */
 export const productLabel = (p) =>
-  `${p.name}${p.product_type ? ` · ${p.product_type.name}` : ''} — ${amount(p.quantity, unitOf(p))}` +
+  `${p.name}${p.product_type ? ` · ${p.product_type.name}` : ''} — ` +
+  (p.quantity > 0 ? amount(p.quantity, unitOf(p)) : 'нет на складе') +
   (p.location ? ` (${p.location.name})` : '');
+
+const normalize = (text) => (text ?? '').toLowerCase().replaceAll('ё', 'е');
+
+/**
+ * Products whose name, supplier code or type contain every word of the query,
+ * in any order and case ("мотор 600" finds "Мотор AM2-600"). An empty query keeps all.
+ */
+export const findProducts = (products, query) => {
+  const words = normalize(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return products;
+  return products.filter((p) => {
+    const text = normalize([p.name, p.sku, p.product_type?.name].join(' '));
+    return words.every((word) => text.includes(word));
+  });
+};
 
 /**
  * Products grouped by type for <optgroup>: groups sorted by type name, goods

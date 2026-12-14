@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
+import { Table } from '../components/Table';
 import { STATUS_LABELS } from '../labels';
 import { useAction, useList } from '../hooks';
 import { addRecent, describePieces, loadRecent, makeEntry, saveRecent, toFormPieces } from '../recentCuts';
@@ -30,6 +31,8 @@ const REMAINDER_TEXT = {
  * Подбор и расчёт остатка делает сервер (POST /cuts/suggest). Если куски
  * не помещаются в одну заготовку, сервер раскладывает их по нескольким
  * (POST /cuts/plan), и они режутся одной операцией (POST /cuts/batch).
+ * Раскладка предлагается первой и тогда, когда она экономнее одной заготовки
+ * (split_is_better): например, остаток нужной длины берётся целиком.
  */
 export const CutPage = () => {
   const [params] = useSearchParams();
@@ -44,6 +47,8 @@ export const CutPage = () => {
   const [chosenId, setChosenId] = useState(null);
   // Layout over several pieces, when no single one can hold everything
   const [multiPlan, setMultiPlan] = useState(null);
+  // The worker chose to cut everything from one piece instead of the layout
+  const [showSingle, setShowSingle] = useState(false);
   // Finished cut operations, shown until the next request
   const [result, setResult] = useState(null);
   const { error, notice, busy, run } = useAction();
@@ -60,6 +65,7 @@ export const CutPage = () => {
     setSuggestion(null);
     setChosenId(null);
     setMultiPlan(null);
+    setShowSingle(false);
   };
 
   const requestedPieces = () => pieces.map((p) => ({ length_mm: Number(p.length_mm), used: p.used }));
@@ -89,7 +95,7 @@ export const CutPage = () => {
         method: 'POST',
         body: { material_id: material, pieces: wanted.map((p) => p.length_mm) },
       });
-      if (found.candidates.length === 0) {
+      if (found.candidates.length === 0 || found.split_is_better) {
         layout = await api('/cuts/plan', { method: 'POST', body: { material_id: material, pieces: wanted } });
       }
     }, '');
@@ -103,6 +109,8 @@ export const CutPage = () => {
     const preferred = candidates.find((c) => c.pick_id === preferredId);
     setSuggestion({ ...found, candidates });
     setChosenId((preferred || candidates[0])?.pick_id ?? null);
+    // A worker who came to cut a particular piece gets that piece, not the layout
+    setShowSingle(Boolean(preferred));
   };
 
   const findSources = (e) => {
@@ -151,6 +159,7 @@ export const CutPage = () => {
     setSuggestion(null);
     setChosenId(null);
     setMultiPlan(null);
+    setShowSingle(false);
     setPieces([newPiece()]);
   };
 
@@ -296,7 +305,7 @@ export const CutPage = () => {
         <Messages error={error || loadError} notice={notice} />
       </section>
 
-      {multiPlan && (
+      {multiPlan && !showSingle && (
         <section className="card">
           <h2>2. Из чего резать</h2>
           {multiPlan.cuts.length === 0 ? (
@@ -308,11 +317,13 @@ export const CutPage = () => {
           ) : (
             <>
               <p className="muted card-hint">
-                В одну заготовку всё не помещается, поэтому куски разложены по {multiPlan.cuts.length} шт.
+                {suggestion?.candidates.length > 0
+                  ? `Так экономнее, чем резать всё из одной заготовки: остатки используются, на складе остаётся меньше кусков. Куски разложены по ${multiPlan.cuts.length} шт.`
+                  : `В одну заготовку всё не помещается, поэтому куски разложены по ${multiPlan.cuts.length} шт.`}{' '}
                 Все они режутся одной операцией.
               </p>
               <div className="table-wrap">
-                <table className="table">
+                <Table>
                   <thead>
                     <tr>
                       <th>Заготовка</th>
@@ -337,7 +348,7 @@ export const CutPage = () => {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
               </div>
 
               {multiPlan.unplaced.length > 0 && (
@@ -348,15 +359,22 @@ export const CutPage = () => {
                 </p>
               )}
 
-              <button className="btn form-submit" type="button" disabled={busy} onClick={cutAll}>
-                Разрезать {multiPlan.cuts.length} шт.
-              </button>
+              <div className="result-actions">
+                <button className="btn form-submit" type="button" disabled={busy} onClick={cutAll}>
+                  Разрезать {multiPlan.cuts.length} шт.
+                </button>
+                {suggestion?.candidates.length > 0 && (
+                  <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => setShowSingle(true)}>
+                    Резать из одной заготовки
+                  </button>
+                )}
+              </div>
             </>
           )}
         </section>
       )}
 
-      {suggestion && !multiPlan && (
+      {suggestion && (!multiPlan || showSingle) && (
         <section className="card">
           <h2>2. Из чего резать</h2>
           {suggestion.candidates.length === 0 ? (
@@ -364,10 +382,12 @@ export const CutPage = () => {
           ) : (
             <>
               <p className="muted card-hint">
-                Сверху самый экономный вариант: чем меньше остаток, тем выше. Можно выбрать другой.
+                {multiPlan
+                  ? 'Всё из одной заготовки. Это расходует больше: экономная раскладка — по кнопке внизу.'
+                  : 'Сверху самый экономный вариант: чем меньше остаток, тем выше. Можно выбрать другой.'}
               </p>
               <div className="table-wrap">
-                <table className="table">
+                <Table>
                   <thead>
                     <tr>
                       <th></th>
@@ -397,7 +417,7 @@ export const CutPage = () => {
                         <td>
                           <span className="code">{codeOf(c)}</span>
                           {c.count > 1 && <span className="muted"> · таких же ещё {c.count - 1} шт.</span>}
-                          {index === 0 && <span className="status status-in_stock best">лучший вариант</span>}
+                          {index === 0 && !multiPlan && <span className="status status-in_stock best">лучший вариант</span>}
                         </td>
                         <td className="num">{c.item.length_mm.toLocaleString('ru-RU')}</td>
                         <td>{c.item.location?.name || '—'}</td>
@@ -408,7 +428,7 @@ export const CutPage = () => {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
               </div>
 
               {chosen && (
@@ -424,9 +444,16 @@ export const CutPage = () => {
                 </div>
               )}
 
-              <button className="btn form-submit" type="button" disabled={busy || !chosen} onClick={cut}>
-                Разрезать{chosen ? ` ${codeOf(chosen)}` : ''}
-              </button>
+              <div className="result-actions">
+                <button className="btn form-submit" type="button" disabled={busy || !chosen} onClick={cut}>
+                  Разрезать{chosen ? ` ${codeOf(chosen)}` : ''}
+                </button>
+                {multiPlan && (
+                  <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => setShowSingle(false)}>
+                    Вернуться к экономной раскладке
+                  </button>
+                )}
+              </div>
             </>
           )}
         </section>
@@ -449,7 +476,7 @@ export const CutPage = () => {
             </button>
           </div>
           <div className="table-wrap">
-            <table className="table">
+            <Table>
               <thead>
                 <tr>
                   <th>Из заготовки</th>
@@ -472,7 +499,7 @@ export const CutPage = () => {
                   )),
                 )}
               </tbody>
-            </table>
+            </Table>
           </div>
         </section>
       )}

@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { api } from '../api';
+import { api, getUser, isAdmin } from '../api';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
 import { useAction, useList } from '../hooks';
 
-// Типы штучных товаров. Создаёт и удаляет только администратор: сервер
-// отвечает работнику 403, а страница открыта только в разделе администрирования.
+// Типы штучных товаров, в справочниках. Видят все, создаёт и удаляет только
+// администратор: работнику сервер отвечает 403, а форма и кнопки ему не показаны.
 export const ProductTypesPage = () => {
+  const admin = isAdmin(getUser());
   const [types, reload, loadError] = useList('/products/types');
   const [name, setName] = useState('');
   const { error, notice, busy, run } = useAction();
@@ -39,13 +40,15 @@ export const ProductTypesPage = () => {
           Группы штучных товаров: моторы, пульты, крепёж. Работники выбирают тип при добавлении товара, но создавать
           и удалять типы может только администратор.
         </p>
-        <form className="form-row" onSubmit={create}>
-          <label className="wide">
-            Название
-            <input type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
-          </label>
-          <button className="btn" type="submit" disabled={busy}>Добавить</button>
-        </form>
+        {admin && (
+          <form className="form-row" onSubmit={create}>
+            <label className="wide">
+              Название
+              <input type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
+            </label>
+            <button className="btn" type="submit" disabled={busy}>Добавить</button>
+          </form>
+        )}
         <Messages
           error={
             error === 'Cannot delete type: in use or not found'
@@ -55,12 +58,15 @@ export const ProductTypesPage = () => {
           notice={notice}
         />
 
+        {types.length === 0 && !loadError && <p className="muted">Типов пока нет.</p>}
         {types.length > 0 && (
           <ul className="chips">
             {types.map((t) => (
               <li key={t.id}>
                 {t.name}
-                <button className="chip-remove" title="Удалить" disabled={busy} onClick={() => remove(t)}>×</button>
+                {admin && (
+                  <button className="chip-remove" title="Удалить" disabled={busy} onClick={() => remove(t)}>×</button>
+                )}
               </li>
             ))}
           </ul>

@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="hy">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Դարպասի հաշվարկ — հարցեր</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #5d6677;
+    --line: #d9dde5; --accent: #2457c5; --accent-soft: #e8eefb; --ok: #1f7a3d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14171d; --card: #1c2028; --text: #e6e9ef; --muted: #9aa3b4;
+      --line: #313846; --accent: #7aa2ff; --accent-soft: #24304a; --ok: #5fcf86;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 "Noto Sans Armenian", "Segoe UI", Arial, sans-serif;
+  }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.6rem; margin: 0 0 8px; }
+  h2 { font-size: 1.2rem; margin: 0 0 12px; }
+  .intro { color: var(--muted); margin: 0 0 20px; }
+  section {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 18px; margin-bottom: 16px;
+  }
+  .q { margin: 0 0 18px; }
+  .q:last-child { margin-bottom: 0; }
+  .q > label, .q > .label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .hint { display: block; color: var(--muted); font-size: 0.9rem; font-weight: 400; margin-bottom: 6px; }
+  .num { color: var(--accent); margin-right: 4px; }
+  input[type=text], textarea, select {
+    width: 100%; font: inherit; color: var(--text); background: var(--card);
+    border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
+  }
+  textarea { min-height: 70px; resize: vertical; }
+  textarea.big { min-height: 180px; }
+  .choices { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 6px; }
+  .choices label { display: flex; gap: 6px; align-items: center; font-weight: 400; cursor: pointer; }
+  .formula {
+    background: var(--accent-soft); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px;
+    font-family: ui-monospace, Consolas, monospace; font-size: 0.95rem;
+  }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 760px; }
+  th, td { border: 1px solid var(--line); padding: 6px; text-align: left; vertical-align: top; }
+  th { background: var(--accent-soft); font-size: 0.9rem; }
+  td.name { font-weight: 600; white-space: nowrap; }
+  td input, td select { padding: 6px 8px; }
+  .actions {
+    position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    background: var(--bg); padding: 12px 0; border-top: 1px solid var(--line);
+  }
+  button {
+    font: inherit; border: 1px solid var(--accent); background: var(--accent); color: #fff;
+    border-radius: 6px; padding: 8px 14px; cursor: pointer;
+  }
+  button.ghost { background: transparent; color: var(--accent); }
+  #status { color: var(--ok); }
+  @media print {
+    .actions { display: none; }
+    body { background: #fff; color: #000; }
+    section { break-inside: avoid; border-color: #999; }
+    textarea { min-height: 90px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ռոլետային դարպասի հաշվարկ — հարցեր</h1>
+  <p class="intro">
+    Այս պատասխանները պետք են, որ պահեստի ծրագիրը դարպասի չափերով ինքը հաշվի՝ հավաքման համար ինչ նյութեր
+    և քանի հատ են պետք։ Լրացրեք այն, ինչ գիտեք։ Եթե չգիտեք, գրեք «չգիտեմ» կամ թողեք դատարկ։
+    Պատասխանները պահվում են այս բրաուզերում, կարելի է փակել և հետո շարունակել։
+  </p>
+
+  <section>
+    <h2>Ով է լրացնում</h2>
+    <div class="q">
+      <label for="who">Անուն, ամսաթիվ</label>
+      <input type="text" id="who" data-q="Ով է լրացրել">
+    </div>
+  </section>
+
+  <section>
+    <h2>1. Չափերը</h2>
+    <div class="q">
+      <div class="label"><span class="num">1.1</span>Հաշվիչում (calc.py) «Height» և «Length» դաշտերում ի՞նչ չափ եք գրում։</div>
+      <div class="choices" data-q="1.1 Height և Length — ինչ չափ է">
+        <label><input type="radio" name="q11" value="Դարպասի ամբողջ չափը (տուփով և ռելսերով)"> Դարպասի ամբողջ չափը (տուփով և ռելսերով)</label>
+        <label><input type="radio" name="q11" value="Բացվածքի չափը"> Բացվածքի չափը</label>
+        <label><input type="radio" name="q11" value="Այլ"> Այլ</label>
+      </div>
+      <input type="text" data-q="1.1 Լրացում" placeholder="Եթե «Այլ», գրեք՝ ինչ չափ">
+    </div>
+    <div class="q">
+      <label for="q12"><span class="num">1.2</span>Ինչպե՞ս եք ընտրում տուփի չափը՝ 30, 35 թե 40։</label>
+      <span class="hint">Օրինակ՝ մինչև որ բարձրությունն է 30-ը, որից հետո՝ 35 կամ 40։</span>
+      <textarea id="q12" data-q="1.2 Տուփի ընտրությունը"></textarea>
+    </div>
+    <div class="q">
+      <label for="q13"><span class="num">1.3</span>Մոնտաժը լինում է բացվածքի մեջ, բացվածքից դուրս, թե երկուսն էլ։ Դա փոխո՞ւմ է կտրվող չափերը։</label>
+      <textarea id="q13" data-q="1.3 Մոնտաժի տեսակը"></textarea>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Ապրանքները</h2>
+    <p class="hint">
+      Յուրաքանչյուր տողի համար գրեք՝ ինչ է այդ ապրանքը (ռուսերեն անունը, եթե գիտեք), կտրվում է ձողից, թե վերցվում է հատով,
+      և եթե կտրվում է՝ ինչ երկարությամբ ձող է գալիս (մմ)։
+    </p>
+    <div class="table-wrap">
+      <table id="items">
+        <thead>
+          <tr>
+            <th>Ապրանքը</th>
+            <th>Ի՞նչ է (ռուսերեն անունը)</th>
+            <th>Կտրվում է, թե հատով</th>
+            <th>Ձողի երկարությունը, մմ</th>
+            <th>Նշում</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. Բանաձևերը</h2>
+    <p class="hint">Սրանք վերցված են հաշվիչից։ Նշեք՝ ճիշտ է, թե ոչ։ Եթե սխալ է, գրեք ճիշտը։</p>
+    <div id="formulas"></div>
+    <div class="q">
+      <label for="q3k"><span class="num">3.9</span>Kaxich-ի քանակը՝ Height × Length։ Եթե ստացվում է 8,5, դնում եք 8, թե 9։</label>
+      <input type="text" id="q3k" data-q="3.9 Kaxich-ի կլորացումը">
+    </div>
+    <div class="q">
+      <label for="q3c"><span class="num">3.10</span>Chotq-ի երկարությունը ինչպե՞ս եք որոշում։ Քանի՞ հատ է դրվում։</label>
+      <textarea id="q3c" data-q="3.10 Chotq"></textarea>
+    </div>
+    <div class="q">
+      <label for="q3d"><span class="num">3.11</span>Այս հանումները (−1, −11, −12 սմ, +2 պալետ) երբևէ փոխվո՞ւմ են։ Օրինակ՝ այլ տուփի, գույնի կամ մոնտաժի դեպքում։</label>
+      <textarea id="q3d" data-q="3.11 Հանումները փոխվում են"></textarea>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. Շարժիչ և ձեռքով բացում</h2>
+    <div class="q">
+      <div class="label"><span class="num">4.1</span>Շարժիչով դարպասին Kardan-ը, Ruchka-ն և Tormoz-ը նույնպես դրվո՞ւմ են։</div>
+      <div class="choices" data-q="4.1 Kardan, Ruchka, Tormoz շարժիչի հետ">
+        <label><input type="radio" name="q41" value="Այո, միշտ"> Այո, միշտ</label>
+        <label><input type="radio" name="q41" value="Ոչ, միայն ձեռքով դարպասին"> Ոչ, միայն ձեռքով դարպասին</label>
+        <label><input type="radio" name="q41" value="Այլ"> Այլ</label>
+      </div>
+      <input type="text" data-q="4.1 Լրացում" placeholder="Լրացում">
+    </div>
+    <div class="q">
+      <label for="q42"><span class="num">4.2</span>Ինչպե՞ս եք ընտրում շարժիչի ուժը (50N, 80N, 100N, 120N, 140N, 180N)։ Կա՞ աղյուսակ ըստ դարպասի չափի կամ քաշի։</label>
+      <textarea id="q42" data-q="4.2 Շարժիչի ընտրությունը"></textarea>
+    </div>
+    <div class="q">
+      <label for="q43"><span class="num">4.3</span>Adaptor 1, Adaptor 2, Adaptor 3 (վալի գլուխ)՝ ե՞րբ որն եք դնում։</label>
+      <textarea id="q43" data-q="4.3 Adaptor-ի ընտրությունը"></textarea>
+    </div>
+    <div class="q">
+      <label for="q44"><span class="num">4.4</span>Avelord Pult-ը քանի՞ հատ է դրվում շարժիչով դարպասին։ Zamok Plastic-ը ե՞րբ է պետք։</label>
+      <textarea id="q44" data-q="4.4 Պուլտ և Zamok Plastic"></textarea>
+    </div>
+  </section>
+
+  <section>
+    <h2>5. Գույնը</h2>
+    <div class="q">
+      <div class="label"><span class="num">5.1</span>Ո՞ր ապրանքներն են լինում տարբեր գույների։ Նշեք բոլորը։</div>
+      <div class="choices" data-q="5.1 Գունավոր ապրանքները">
+        <label><input type="checkbox" value="Palet"> Palet</label>
+        <label><input type="checkbox" value="Korob"> Korob</label>
+        <label><input type="checkbox" value="Reil"> Reil</label>
+        <label><input type="checkbox" value="Takacu"> Takacu</label>
+        <label><input type="checkbox" value="Bakavinka"> Bakavinka</label>
+        <label><input type="checkbox" value="Chotq"> Chotq</label>
+        <label><input type="checkbox" value="Plastmas"> Plastmas</label>
+      </div>
+      <input type="text" data-q="5.1 Այլ գունավոր ապրանքներ" placeholder="Ուրիշ ապրանքներ">
+    </div>
+    <div class="q">
+      <label for="q52"><span class="num">5.2</span>Կա՞ն այլ գույներ, բացի Andracid, Chocolate, Metallic-ից։</label>
+      <input type="text" id="q52" data-q="5.2 Այլ գույներ">
+    </div>
+  </section>
+
+  <section>
+    <h2>6. Մնացորդները</h2>
+    <div class="q">
+      <label for="q61"><span class="num">6.1</span>Կտրելուց հետո մնացած կտորը քանի՞ մմ-ից կարճ լինելու դեպքում եք թափում։ Տարբե՞ր է տարբեր պրոֆիլների համար։</label>
+      <textarea id="q61" data-q="6.1 Մնացորդի նվազագույն երկարությունը"></textarea>
+    </div>
+  </section>
+
+  <section>
+    <h2>7. Իրական օրինակներ</h2>
+    <div class="q">
+      <label for="q71"><span class="num">7.1</span>Գրեք վերջին 2–3 պատրաստած դարպասները։</label>
+      <span class="hint">
+        Յուրաքանչյուրի համար՝ չափերը (Length × Height), տուփը, գույնը, շարժիչը, ինչ եք կտրել (ապրանք, երկարություն, քանակ)
+        և ինչ ապրանք եք վերցրել հատով (քանակով)։ Կարելի է նաև լուսանկարել թուղթը և ուղարկել առանձին։
+      </span>
+      <textarea id="q71" class="big" data-q="7.1 Իրական օրինակներ"></textarea>
+    </div>
+  </section>
+
+  <section>
+    <h2>8. Այլ</h2>
+    <div class="q">
+      <label for="q81"><span class="num">8.1</span>Պատրաստո՞ւմ եք նաև այլ տեսակի դարպասներ կամ ճաղավանդակներ։ Որոնք։</label>
+      <textarea id="q81" data-q="8.1 Այլ տեսակներ"></textarea>
+    </div>
+    <div class="q">
+      <label for="q82"><span class="num">8.2</span>Այլ նշումներ, որ կարևոր են հավաքման համար</label>
+      <textarea id="q82" data-q="8.2 Այլ նշումներ"></textarea>
+    </div>
+  </section>
+
+  <div class="actions">
+    <button type="button" id="download">Ներբեռնել պատասխանները</button>
+    <button type="button" class="ghost" id="copy">Պատճենել</button>
+    <button type="button" class="ghost" id="print">Տպել</button>
+    <button type="button" class="ghost" id="clear">Մաքրել ամեն ինչ</button>
+    <span id="status"></span>
+  </div>
+</main>
+
+<script>
+  // Items from calc.py, as the workers call them
+  const ITEMS = [
+    'Palet (Pallet)', 'Korob 30 / 35 / 40', 'Val 70', 'Reil (votq)', 'Takacu', 'Takacui Rezin', 'Chotq',
+    'Bakavinka 30 / 35 / 40', 'Adaptor 1 / 2 / 3 (Vali Glux)', 'Mayr', 'Vali Kalco', 'Kaxich', 'Tormoz',
+    'Zamok Plastic', 'Ruchka', 'Kardan', 'Rolik', 'Plastmas', 'roller (pachevnik)', 'plate', 'Avelord Pult', 'Motor',
+  ];
+  // Formulas found in calc.py, to be confirmed
+  const FORMULAS = [
+    ['3.1', 'Korob', 'Length − 1 սմ, 1 հատ'],
+    ['3.2', 'Val 70', 'Length − 12 սմ, 1 հատ'],
+    ['3.3', 'Palet — երկարությունը', 'Length − 11 սմ'],
+    ['3.4', 'Palet — քանակը', '(Height − տուփ) ÷ 7,7 սմ, կլորացնել վերև, + 2 հատ'],
+    ['3.5', 'Takacu և Takacui Rezin', 'Length − 11 սմ, 1-ական հատ'],
+    ['3.6', 'Reil', 'Height − տուփ (30 / 35 / 40 սմ), 2 հատ'],
+    ['3.7', 'Plastmas', 'նույնքան, որքան Palet'],
+    ['3.8', 'Vali Kalco', 'Height × 2, կլորացնել վերև (2,7 մ → 6 հատ)'],
+  ];
+
+  const tbody = document.querySelector('#items tbody');
+  ITEMS.forEach((name) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="name">${name}</td>
+      <td><input type="text" data-q="2. ${name} — ինչ է"></td>
+      <td>
+        <select data-q="2. ${name} — կտրվում է, թե հատով">
+          <option value=""></option>
+          <option>Կտրվում է ձողից</option>
+          <option>Հատով</option>
+          <option>Չգիտեմ</option>
+        </select>
+      </td>
+      <td><input type="text" inputmode="numeric" data-q="2. ${name} — ձողի երկարությունը, մմ"></td>
+      <td><input type="text" data-q="2. ${name} — նշում"></td>`;
+    tbody.appendChild(tr);
+  });
+
+  const formulas = document.getElementById('formulas');
+  FORMULAS.forEach(([num, name, text]) => {
+    const div = document.createElement('div');
+    div.className = 'q';
+    div.innerHTML = `
+      <div class="label"><span class="num">${num}</span>${name}</div>
+      <div class="formula">${text}</div>
+      <div class="choices" data-q="${num} ${name} — ${text}">
+        <label><input type="radio" name="f${num}" value="Ճիշտ է"> Ճիշտ է</label>
+        <label><input type="radio" name="f${num}" value="Սխալ է"> Սխալ է</label>
+        <label><input type="radio" name="f${num}" value="Չգիտեմ"> Չգիտեմ</label>
+      </div>
+      <input type="text" data-q="${num} ${name} — ճիշտը" placeholder="Եթե սխալ է, գրեք ճիշտը">`;
+    formulas.appendChild(div);
+  });
+
+  // --- Answers: one record per data-q field, kept in this browser ---
+  const STORE = 'gate-questions-hy';
+  const fields = () => [...document.querySelectorAll('[data-q]')];
+
+  const valueOf = (el) => {
+    if (el.classList.contains('choices')) {
+      return [...el.querySelectorAll('input:checked')].map((i) => i.value).join(', ');
+    }
+    return el.value.trim();
+  };
+
+  const setValue = (el, value) => {
+    if (el.classList.contains('choices')) {
+      const chosen = value ? value.split(', ') : [];
+      el.querySelectorAll('input').forEach((i) => { i.checked = chosen.includes(i.value); });
+    } else {
+      el.value = value || '';
+    }
+  };
+
+  const collect = () => Object.fromEntries(fields().map((el) => [el.dataset.q, valueOf(el)]));
+
+  const save = () => {
+    try { localStorage.setItem(STORE, JSON.stringify(collect())); } catch (e) { /* storage may be off */ }
+  };
+
+  const load = () => {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(STORE)); } catch (e) { saved = null; }
+    if (!saved) return;
+    fields().forEach((el) => { if (el.dataset.q in saved) setValue(el, saved[el.dataset.q]); });
+  };
+
+  const asText = () => {
+    const lines = ['Դարպասի հաշվարկ — պատասխաններ', ''];
+    for (const [question, answer] of Object.entries(collect())) {
+      if (answer) lines.push(`${question}: ${answer}`);
+    }
+    return lines.join('\n');
+  };
+
+  const status = document.getElementById('status');
+  const say = (text) => { status.textContent = text; setTimeout(() => { status.textContent = ''; }, 3000); };
+
+  document.addEventListener('input', save);
+  document.addEventListener('change', save);
+
+  document.getElementById('download').addEventListener('click', () => {
+    const blob = new Blob([asText()], { type: 'text/plain;charset=utf-8' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'darpas_pataskhanner.txt';
+    link.click();
+    URL.revokeObjectURL(link.href);
+    say('Ֆայլը ներբեռնված է');
+  });
+
+  document.getElementById('copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(asText());
+      say('Պատճենված է');
+    } catch (e) {
+      say('Չստացվեց պատճենել, օգտագործեք «Ներբեռնել»');
+    }
+  });
+
+  document.getElementById('print').addEventListener('click', () => window.print());
+
+  document.getElementById('clear').addEventListener('click', () => {
+    if (!confirm('Ջնջե՞լ բոլոր պատասխանները')) return;
+    fields().forEach((el) => setValue(el, ''));
+    save();
+  });
+
+  load();
+</script>
+</body>
+</html>

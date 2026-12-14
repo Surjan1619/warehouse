@@ -11,6 +11,14 @@ def key() -> str:
     return uuid.uuid4().hex
 
 
+async def new_customer(client, headers, **fields) -> dict:
+    """A customer with a phone of its own, as every finished assembly needs one."""
+    body = {"name": "Арам Петросян", "phone": "0" + str(uuid.uuid4().int)[:8], "address": "Ереван, ул. Абовяна 1", **fields}
+    response = await client.post("/customers/", json=body, headers=headers)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
 async def make_product(client, headers, name="Мотор 600", quantity=5):
     response = await client.post("/products/", json={"name": name, "quantity": quantity}, headers=headers)
     assert response.status_code == 200, response.text
@@ -35,6 +43,8 @@ def cuts_of(planned: dict) -> list[dict]:
 
 
 async def finish(client, headers, planned=None, products=(), client_key=None, **extra):
+    if "customer_id" not in extra:
+        extra["customer_id"] = (await new_customer(client, headers))["id"]
     body = {
         "client_key": client_key or key(),
         "cuts": cuts_of(planned) if planned else [],
@@ -208,6 +218,7 @@ async def test_piece_that_does_not_fit_the_chosen_item_rolls_back(client, worker
     motor = await make_product(client, headers, quantity=5)
     body = {
         "client_key": key(),
+        "customer_id": (await new_customer(client, headers))["id"],
         "products": [{"product_id": motor["id"], "quantity": 1}],
         "cuts": [{"source_item_id": source["id"], "pieces": [{"length_mm": 2500, "used": True}]}],
     }
@@ -285,7 +296,9 @@ async def test_history_keeps_author_and_links(client, worker, material, receive,
     )
     assembled = [e for e in events if e.action == "assemble"]
     assert len(assembled) == 1 and assembled[0].user_id == user.id
-    assert assembled[0].details == {
+    details = dict(assembled[0].details)
+    assert details.pop("customer")["name"] == "Арам Петросян"
+    assert details == {
         "assembly_id": assembly["id"], "name": "Ворота", "cut_operation_ids": [operation.id],
         "products": [{"product_id": motor["id"], "name": "Мотор 600", "quantity": 2, "unit": "шт"}],
     }
@@ -313,7 +326,8 @@ async def test_cut_of_an_assembly_can_be_cancelled(client, worker, material, rec
 # --- Validation ---
 async def test_empty_assembly_is_refused(client, worker):
     _, headers = worker
-    response = await client.post("/assemblies/", json={"client_key": key()}, headers=headers)
+    customer = await new_customer(client, headers)
+    response = await client.post("/assemblies/", json={"client_key": key(), "customer_id": customer["id"]}, headers=headers)
     assert response.status_code == 422
 
 

@@ -3,7 +3,8 @@ import { useState, useEffect } from 'react';
 import './App.css';
 import { api, login, getToken, getUser, isAdmin } from './api';
 import { Layout } from './components/Layout';
-import { ROLE_LABELS } from './labels';
+import { Table } from './components/Table';
+import { MIN_PASSWORD_LENGTH, ROLE_LABELS, TOO_MANY_ATTEMPTS } from './labels';
 import { ProductsPage } from './pages/ProductsPage';
 import { StockPage } from './pages/StockPage';
 import { AssemblyPage } from './pages/AssemblyPage';
@@ -44,7 +45,9 @@ const LoginPage = () => {
       await login(username, password);
       navigate('/home');
     } catch (err) {
-      setError(err.status === 400 ? 'Неверное имя или пароль' : err.message);
+      if (err.status === 400) setError('Неверное имя или пароль');
+      else if (err.status === 429) setError(TOO_MANY_ATTEMPTS);
+      else setError(err.message);
     } finally {
       setBusy(false);
     }
@@ -152,7 +155,7 @@ const AdminPage = () => {
     );
 
   const resetPassword = (user) => {
-    const password = window.prompt(`Новый пароль для «${user.username}» (не короче 6 символов)`);
+    const password = window.prompt(`Новый пароль для «${user.username}» (не короче ${MIN_PASSWORD_LENGTH} символов)`);
     if (!password) return;
     run(
       () => api(`/users/${user.id}`, { method: 'PATCH', body: { password } }),
@@ -183,7 +186,7 @@ const AdminPage = () => {
               type="password"
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
-              minLength={6}
+              minLength={MIN_PASSWORD_LENGTH}
               autoComplete="new-password"
               required
             />
@@ -204,7 +207,7 @@ const AdminPage = () => {
       <section className="card">
         <h2>Все пользователи</h2>
         <div className="table-wrap">
-          <table className="table">
+          <Table>
             <thead>
               <tr>
                 <th>Имя</th>
@@ -232,7 +235,7 @@ const AdminPage = () => {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
       </section>
     </Layout>
@@ -254,7 +257,9 @@ function App() {
         <Route path="/receive/products" element={<ProtectedRoute><ReceiveProductsPage /></ProtectedRoute>} />
         <Route path="/receive/document" element={<ProtectedRoute><ImportDocumentPage /></ProtectedRoute>} />
         <Route path="/issue" element={<ProtectedRoute><IssuePage /></ProtectedRoute>} />
-        <Route path="/admin/types" element={<ProtectedRoute adminOnly><ProductTypesPage /></ProtectedRoute>} />
+        <Route path="/catalog/types" element={<ProtectedRoute><ProductTypesPage /></ProtectedRoute>} />
+        {/* The page used to be in the admin section; old bookmarks still work */}
+        <Route path="/admin/types" element={<Navigate to="/catalog/types" replace />} />
         <Route path="/journal" element={<ProtectedRoute adminOnly><JournalPage /></ProtectedRoute>} />
         <Route path="/admin/clear" element={<ProtectedRoute adminOnly><ClearDatabasePage /></ProtectedRoute>} />
         <Route path="/admin" element={<ProtectedRoute adminOnly><AdminPage /></ProtectedRoute>} />

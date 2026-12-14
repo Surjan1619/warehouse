@@ -218,6 +218,8 @@ class CutSuggestResponse(BaseModel):
     candidates: list[CutCandidate]
     # Longest free piece of this material, to explain an empty list
     longest_available_mm: int | None = None
+    # Spreading the pieces over several items (POST /cuts/plan) is more economical than any single one
+    split_is_better: bool = False
 
 
 # --- Cutting pieces out of several stock items ---

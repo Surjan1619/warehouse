@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
+import { Table } from '../components/Table';
 import { useList } from '../hooks';
 import {
   IMPORT_ERRORS,
@@ -135,7 +136,7 @@ export const ImportDocumentPage = () => {
           </p>
 
           <div className="table-wrap">
-            <table className="table import-table">
+            <Table className="import-table">
               <thead>
                 <tr>
                   <th className="num">Стр.</th>
@@ -174,7 +175,7 @@ export const ImportDocumentPage = () => {
                   );
                 })}
               </tbody>
-            </table>
+            </Table>
           </div>
 
           {preview.can_import && (

@@ -25,6 +25,8 @@ services:
       # Overrides DATABASE_URL from .env: inside the network the host is "db"
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      # How long a login lasts; 720 minutes = 12 hours, one working shift
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-720}
       # Read by scripts/create_admin.py
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
@@ -44,14 +46,23 @@ services:
 
   frontend:
     build: ./frontend
+    environment:
+      # The site calls the API as /api; Vite passes it on to the backend
+      # (frontend/vite.config.js), so a phone needs only port 5173
+      VITE_API_URL: /api
+      API_PROXY_TARGET: http://backend:8000
     volumes:
       - ./frontend/src:/srv/src
       - ./frontend/public:/srv/public
       - ./frontend/index.html:/srv/index.html
+      - ./frontend/vite.config.js:/srv/vite.config.js
       # Keeps npm scripts (lint, test) in step with the host without a rebuild
       - ./frontend/package.json:/srv/package.json
     ports:
-      - "127.0.0.1:5173:5173"
+      # Open to the local network: the site can be checked from a phone on the
+      # same Wi-Fi at http://<computer address>:5173. The backend and the
+      # database stay on localhost.
+      - "5173:5173"
     depends_on:
       - backend
 

@@ -1,6 +1,7 @@
 // Wording of activity journal entries: what was done and with what.
 // Pure functions, tested in journalText.test.js.
 import { CLEAR_GROUP_LABELS } from './labels.js';
+import { formatPhone } from './customer.js';
 import { amount } from './productOptions.js';
 
 const n = (value) => value.toLocaleString('ru-RU');
@@ -50,10 +51,18 @@ export const describeEvent = (event) => {
       if (cuts) parts.push(`резок: ${cuts}`);
       const goods = (details.products || []).map((p) => `${p.name ?? `товар №${p.product_id}`} — ${amount(p.quantity, p.unit)}`);
       if (goods.length) parts.push(`товары: ${goods.join(', ')}`);
-      return `Сборка №${details.assembly_id ?? '?'}${details.name ? ` «${details.name}»` : ''}${
+      if (details.missing?.length) parts.push(`нет на месте: ${details.missing.join(', ')}`);
+      const customer = details.customer?.name
+        ? ` для ${details.customer.name}${details.customer.phone ? ` (${formatPhone(details.customer.phone)})` : ''}`
+        : '';
+      return `Сборка №${details.assembly_id ?? '?'}${details.name ? ` «${details.name}»` : ''}${customer}${
         parts.length ? ` — ${parts.join('; ')}` : ''
       }`;
     }
+    case 'missing':
+      return `Нет на месте: ${code || details.code || 'заготовка'} (${mm(event.length_mm)}) — не нашли при сборке №${
+        details.assembly_id ?? '?'
+      }${details.name ? ` «${details.name}»` : ''}, проверить`;
     case 'import': {
       const doc = details.number ? `№ ${details.number}` : details.filename || '';
       const from = details.supplier ? `, ${details.supplier}` : '';

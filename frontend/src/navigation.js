@@ -35,8 +35,11 @@ export const SECTIONS = [
   {
     key: 'catalog',
     title: 'Справочники',
-    hint: 'Материалы и места хранения',
-    pages: [{ path: '/catalog', title: 'Материалы и места', hint: 'Что режется и где лежит' }],
+    hint: 'Материалы, места хранения и типы товаров',
+    pages: [
+      { path: '/catalog', title: 'Материалы и места', hint: 'Что режется и где лежит' },
+      { path: '/catalog/types', title: 'Типы товаров', hint: 'Группы штучных товаров' },
+    ],
   },
   {
     key: 'admin',
@@ -45,7 +48,6 @@ export const SECTIONS = [
     adminOnly: true,
     pages: [
       { path: '/admin', title: 'Пользователи', hint: 'Учётные записи работников' },
-      { path: '/admin/types', title: 'Типы товаров', hint: 'Группы штучных товаров' },
       { path: '/journal', title: 'Журнал', hint: 'Кто, что и когда делал на складе' },
       { path: '/admin/clear', title: 'Очистка базы', hint: 'Стереть склад, журнал или справочники' },
     ],

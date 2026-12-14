@@ -114,10 +114,16 @@ async def plan_multi_cut(
     material_id: int,
     pieces: list[dict],
     kerf_mm: int | None = None,
+    exclude_ids: frozenset[int] = frozenset(),
+    prefer_ids: frozenset[int] = frozenset(),
 ) -> dict:
     """
     Propose how to cut the given pieces out of several free stock items.
     Nothing is changed; the result is meant to be passed to cut_many.
+
+    `exclude_ids` are never used (the worker did not find them in place);
+    `prefer_ids` are filled first (the worker chose them), the rest of the
+    pieces go to the other items as usual.
     """
     material = await get_material(db, material_id)
     kerf = material.kerf_mm if kerf_mm is None else kerf_mm
@@ -129,12 +135,19 @@ async def plan_multi_cut(
         .order_by(StockItem.id)
         .execution_options(populate_existing=True)
     )
-    items = {item.id: item for item in result.scalars().all()}
+    items = {item.id: item for item in result.scalars().all() if item.id not in exclude_ids}
 
     lengths = [piece["length_mm"] for piece in pieces]
-    assignment, unplaced = pack_pieces(
-        [(i.id, i.length_mm) for i in items.values()], lengths, kerf, material.min_usable_length_mm
-    )
+    preferred = [(i.id, i.length_mm) for i in items.values() if i.id in prefer_ids]
+    others = [(i.id, i.length_mm) for i in items.values() if i.id not in prefer_ids]
+    assignment, unplaced = pack_pieces(preferred, lengths, kerf, material.min_usable_length_mm)
+    if unplaced:
+        # What did not fit into the chosen items goes to the rest, as without a choice
+        rest = unplaced
+        more, still = pack_pieces(others, [lengths[i] for i in rest], kerf, material.min_usable_length_mm)
+        for item_id, indexes in more.items():
+            assignment[item_id] = [rest[i] for i in indexes]
+        unplaced = [rest[i] for i in still]
 
     cuts = []
     for item_id, indexes in assignment.items():
@@ -154,6 +167,8 @@ async def plan_multi_cut(
         "cuts": cuts,
         "unplaced": [pieces[i] for i in unplaced],
         "longest_available_mm": max((i.length_mm for i in items.values()), default=None),
+        # Everything that could be cut instead, shortest first
+        "free_items": sorted(items.values(), key=lambda i: (i.length_mm, i.id)),
     }
 
 
@@ -177,6 +192,10 @@ async def suggest_sources(
     exact fit comes first and a short offcut is preferred over a full-length
     piece. Among equal remainders the oldest item wins. Items with the same
     length and location are interchangeable and are returned as one group.
+
+    `split_is_better` says that spreading the pieces over several items
+    (plan_multi_cut) beats every single one, for example by taking an
+    offcut of the right length whole instead of cutting a long piece.
     """
     material = await get_material(db, material_id)
     kerf = material.kerf_mm if kerf_mm is None else kerf_mm
@@ -216,7 +235,53 @@ async def suggest_sources(
         "required_mm": required,
         "candidates": candidates,
         "longest_available_mm": max((item.length_mm for item in items), default=None),
+        "split_is_better": _split_is_better(items, candidates, piece_lengths_mm, kerf, material.min_usable_length_mm),
     }
+
+
+def _layout_cost(cuts: list[CutPlan], min_usable_length_mm: int) -> tuple[int, int, int]:
+    """
+    How costly a way of cutting is, lower is better: first the material lost
+    (saw cuts and remainders too short to keep), then how many pieces the
+    stock grows by (kept remainders minus items used up), then the number of
+    items to cut.
+    """
+    lost = sum(plan.kerf_loss_mm for plan in cuts)
+    kept = 0
+    for plan in cuts:
+        fate = _remainder_fate(plan.remainder_mm, min_usable_length_mm)
+        if fate == "scrap":
+            lost += plan.remainder_mm
+        elif fate == "stock":
+            kept += 1
+    return lost, kept - len(cuts), len(cuts)
+
+
+def _split_is_better(
+    items: list[StockItem], candidates: list[dict], piece_lengths_mm: list[int], kerf: int, min_usable_length_mm: int
+) -> bool:
+    """
+    Whether spreading the pieces over several items (as plan_multi_cut does)
+    beats the best single item: it uses offcuts up instead of starting a
+    long piece, without losing more material (owner, 27.11.2026).
+    """
+    if not candidates or len(piece_lengths_mm) < 2:
+        return False
+    assignment, unplaced = pack_pieces(
+        [(item.id, item.length_mm) for item in items], piece_lengths_mm, kerf, min_usable_length_mm
+    )
+    if unplaced or len(assignment) < 2:
+        return False
+    lengths = {item.id: item.length_mm for item in items}
+    split = _layout_cost(
+        [plan_cut(lengths[item_id], [piece_lengths_mm[i] for i in indexes], kerf) for item_id, indexes in assignment.items()],
+        min_usable_length_mm,
+    )
+    single = min(
+        _layout_cost([plan_cut(group["item"].length_mm, piece_lengths_mm, kerf)], min_usable_length_mm)
+        for group in candidates
+    )
+    return split < single
 
 
 async def _apply_cut(

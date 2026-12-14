@@ -1,4 +1,6 @@
-fastapi==0.115.0
+fastapi==0.164.0
+# Pinned on its own: 0.38.6 had CVE-2024-47874 and CVE-2025-54121 (SECURITY_REPORT.md, M-5)
+starlette==1.10.0
 uvicorn[standard]==0.30.6
 sqlalchemy==2.0.57
 asyncpg==0.32.0

@@ -59,6 +59,14 @@ test('an assembly lists its cuts and goods', () => {
   assert.equal(subjectOf(e), '—');
 });
 
+test('an assembly names its customer', () => {
+  const e = event('assemble', {
+    quantity: 0,
+    details: { assembly_id: 12, cut_operation_ids: [], customer: { name: 'ООО Ворота', phone: '010556677' } },
+  });
+  assert.equal(describeEvent(e), 'Сборка №12 для ООО Ворота (010 55 66 77)');
+});
+
 test('entries about stock items keep their wording', () => {
   const material = { id: 1, name: 'Труба 40x20' };
   const cut = event('cut', {
@@ -102,4 +110,22 @@ test('an import of a supplier document tells what it brought', () => {
     'Приход по документу № 618E/7, ООО Поставщик — строк: 38, заготовок: 3 075, новых материалов: 12, новых товаров: 13',
   );
   assert.equal(subjectOf(e), '—');
+});
+
+test('a stock item not found in place asks for a check', () => {
+  const e = event('missing', {
+    length_mm: 6000,
+    material: { id: 1, name: 'Труба 40x20' },
+    stock_item: { id: 3, code: 'T-000003' },
+    details: { assembly_id: 7, name: 'Ворота', code: 'T-000003', status: 'in_stock' },
+  });
+  assert.equal(describeEvent(e), 'Нет на месте: T-000003 (6\u00a0000 мм) — не нашли при сборке №7 «Ворота», проверить');
+  assert.equal(subjectOf(e), 'Труба 40x20');
+  // The code kept in the entry is shown when the item is no longer linked
+  assert.match(describeEvent({ ...e, stock_item: null }), /^Нет на месте: T-000003/);
+});
+
+test('an assembly names the items that were not in place', () => {
+  const e = event('assemble', { quantity: 0, details: { assembly_id: 8, cut_operation_ids: [1], missing: ['T-1', 'T-2'] } });
+  assert.equal(describeEvent(e), 'Сборка №8 — резок: 1; нет на месте: T-1, T-2');
 });

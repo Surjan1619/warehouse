@@ -31,10 +31,10 @@ async def count(sessions, model) -> int:
 
 async def test_preview_tells_everything_and_writes_nothing(client, worker, sessions):
     _, headers = worker
-    response = await preview(client, headers, RUB, name="618E_7.XLSM")
+    response = await preview(client, headers, RUB, name="999E_1.XLSM")
     assert response.status_code == 200, response.text
     body = response.json()
-    assert (body["number"], body["date"], body["filename"]) == ("618E/7", "2026-08-03", "618E_7.XLSM")
+    assert (body["number"], body["date"], body["filename"]) == ("999E/1", "2026-08-03", "999E_1.XLSM")
     assert body["can_import"] is True and body["previous"] is None
     assert body["summary"] == {
         "stock_rows": 21, "stock_pieces": 3075, "new_materials": 12,
@@ -54,7 +54,7 @@ async def test_confirm_puts_the_whole_document_into_stock(client, worker, admin,
     response = await confirm(client, headers, RUB)
     assert response.status_code == 201, response.text
     result = response.json()
-    assert (result["number"], result["rows"], result["stock_pieces"]) == ("618E/7", 38, 3075)
+    assert (result["number"], result["rows"], result["stock_pieces"]) == ("999E/1", 38, 3075)
     assert (result["new_materials"], result["new_products"]) == (12, 13)
 
     async with sessions() as db:
@@ -62,7 +62,7 @@ async def test_confirm_puts_the_whole_document_into_stock(client, worker, admin,
         assert len(items) == 3075
         assert {i.document_import_id for i in items} == {result["import_id"]}
         assert {i.created_by_id for i in items} == {user.id}
-        assert {i.note for i in items} == {"Спецификация № 618E/7"}
+        assert {i.note for i in items} == {"Спецификация № 999E/1"}
 
         profile = await db.scalar(select(Material).where(Material.sku == "303001113"))
         assert profile.name == "Профиль роллетный роликовой прокатки AG/77, цвет 113"
@@ -96,7 +96,7 @@ async def test_the_same_delivery_is_not_taken_twice(client, worker, sessions):
     again = await preview(client, headers, EUR)
     assert again.status_code == 200
     assert again.json()["can_import"] is False
-    assert again.json()["previous"]["number"] == "618E/7"
+    assert again.json()["previous"]["number"] == "999E/1"
     assert again.json()["previous"]["user"]["username"]
 
     for source in (EUR, RUB):
@@ -200,7 +200,7 @@ async def test_history_and_clearing(client, worker, admin, sessions):
     _, admin_headers = admin
     await confirm(client, headers, RUB)
     history = (await client.get("/imports/", headers=headers)).json()
-    assert [h["number"] for h in history] == ["618E/7"]
+    assert [h["number"] for h in history] == ["999E/1"]
     assert history[0]["created_at"].endswith("+00:00")
 
     response = await client.post(

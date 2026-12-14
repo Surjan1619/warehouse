@@ -1,4 +1,9 @@
 """Login, roles and admin-only user management."""
+from datetime import datetime, timezone
+
+import jwt
+
+from app.core.config import settings
 from tests.conftest import TEST_PASSWORD
 
 
@@ -13,6 +18,14 @@ async def test_login_returns_token_and_user(client, worker):
     body = response.json()
     assert body["token_type"] == "bearer" and body["access_token"]
     assert body["user"] == {"id": worker[0].id, "username": "worker", "role": "worker", "is_active": True}
+
+
+async def test_token_lasts_one_shift(client, worker):
+    token = (await login(client, "worker")).json()["access_token"]
+    claims = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.ALGORITHM])
+    left = claims["exp"] - datetime.now(timezone.utc).timestamp()
+    assert settings.ACCESS_TOKEN_EXPIRE_MINUTES == 720
+    assert 12 * 3600 - 60 < left <= 12 * 3600
 
 
 async def test_login_failures_look_the_same(client, worker, make_user):

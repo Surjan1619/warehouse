@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { Layout } from '../components/Layout';
-import { CLEAR_GROUP_LABELS, TABLE_LABELS } from '../labels';
+import { CLEAR_GROUP_LABELS, TABLE_LABELS, TOO_MANY_ATTEMPTS } from '../labels';
 
 const GROUPS = [
   {
     key: 'stock',
     title: 'Склад',
-    hint: 'Заготовки и куски, резки, сборки, заказы, штучные товары и их приход и расход.',
+    hint: 'Заготовки и куски, резки, сборки, заказы, приход и расход штучных товаров. Сами товары остаются в списке с количеством 0, их можно снова пополнить.',
   },
   {
     key: 'journal',
@@ -17,12 +17,13 @@ const GROUPS = [
   {
     key: 'catalog',
     title: 'Справочники',
-    hint: 'Материалы, места хранения и типы товаров. Только вместе со складом: заготовки и товары ссылаются на них.',
+    hint: 'Материалы, места хранения, типы товаров и сами товары (названия, коды поставщика). Только вместе со складом: заготовки и товары ссылаются на них.',
   },
 ];
 
 const ERRORS = {
   'Wrong password': 'Неверный пароль',
+  'Too many failed attempts': TOO_MANY_ATTEMPTS,
   'Nothing chosen to clear': 'Выберите, что очистить',
   'The catalog can only be cleared together with the stock': 'Справочники можно очистить только вместе со складом',
 };
@@ -119,7 +120,7 @@ export const ClearDatabasePage = () => {
           <ul className="list">
             {Object.entries(result).map(([table, rows]) => (
               <li key={table}>
-                Удалено {rows} {TABLE_LABELS[table] || table}
+                {table === 'products_emptied' ? 'Обнулён остаток у' : 'Удалено'} {rows} {TABLE_LABELS[table] || table}
               </li>
             ))}
           </ul>

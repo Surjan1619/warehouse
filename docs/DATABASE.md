@@ -35,6 +35,7 @@ materials 1 ──── * stock_items * ──── 1 orders
 assemblies 1 ──── * cut_operations      (cut_operations.assembly_id)
            1 ──── * movements           (movements.assembly_id)
            * ──── 1 users
+           * ──── 1 customers           (assemblies.customer_id)
 ```
 
 Документ поставщика, загруженный из файла Excel, связывает принятые по нему заготовки и движения товаров:
@@ -58,6 +59,7 @@ document_imports 1 ──── * stock_items   (stock_items.document_import_id)
 | `password_hash` | varchar(255) | passlib `sha256_crypt` |
 | `role` | varchar(50) | `admin` или `worker` |
 | `is_active` | boolean | по умолчанию `true`; отключённый пользователь не может войти |
+| `assembly_card_order` | jsonb | nullable; свой порядок карточек сборки у работника: `["t1", "m12", …]` (`m` — материал, `t` — тип товаров, `t0` — без типа). `null` — порядок программы |
 
 ### `product_types`
 
@@ -115,7 +117,22 @@ document_imports 1 ──── * stock_items   (stock_items.document_import_id)
 | `note` | varchar(500) | nullable |
 | `client_key` | varchar(64) | уникальный; ключ черновика из браузера, повторная отправка того же черновика возвращает уже сохранённую сборку |
 | `user_id` | integer | FK → `users.id` (`fk_assemblies_user_id`), nullable, индекс; кто собирал |
+| `customer_id` | integer | FK → `customers.id` (`fk_assemblies_customer_id`), nullable, индекс; для кого. API требует его у новой сборки, у старых — `null` |
 | `created_at` | timestamp | `now()`, индекс |
+
+### `customers`
+
+Заказчики сборок (`repo/customers.py`). Заводятся один раз и находятся по телефону.
+
+| Колонка | Тип | Примечание |
+|---|---|---|
+| `id` | integer | PK |
+| `kind` | varchar(10) | `person` (клиент) или `company`; `ck_customers_kind`, по умолчанию `person` |
+| `name` | varchar(150) | имя или название компании |
+| `phone` | varchar(20) | уникальный; только цифры в местном виде (`091123456`), см. `normalize_phone` |
+| `address` | varchar(300) | куда ставить |
+| `note` | varchar(500) | nullable |
+| `created_at` | timestamp | `now()` |
 
 ### `document_imports`
 
@@ -221,8 +238,9 @@ document_imports 1 ──── * stock_items   (stock_items.document_import_id)
 | `product_receive` | товар пополнен или заведён с количеством; одна запись на действие | сколько единиц пришло | 0 | `product_id`; `details`: `product_name`, `product_type`, `quantity_after` (сколько стало), `unit`, `new` у нового товара, `document_import_id` если пришло по документу |
 | `product_issue` | товар выдан со склада: «Расход → Товары» или в сборке | сколько единиц выдано | 0 | `product_id`; `details`: `product_name`, `product_type`, `quantity_after`, `unit`, `assembly_id` если выдано в сборке |
 | `import` | спецификация поставщика принята из файла (`POST /imports/`); одна запись на документ | число строк документа | 0 | `details`: `document_import_id`, `number`, `date`, `supplier`, `filename`, `rows`, `stock_pieces`, `new_materials`, `new_products`. Каждая строка документа записана ещё и как `receive` или `product_receive` (у `receive` в `details` есть `document_import_id`), поэтому здесь нули |
+| `missing` | заготовку не нашли на месте при сборке (`POST /assemblies/`, `missing_item_ids`); одна запись на заготовку. Заготовка не меняется, запись — для проверки администратором | 1 | длина заготовки | `stock_item_id`, `material_id`; `details`: `assembly_id`, `name`, `code`, `status` (статус заготовки в тот момент) |
 | `reset` | администратор очистил базу (`POST /maintenance/clear`) | 0 | 0 | `details`: `groups` — что очищено (`stock`, `journal`, `catalog`), `deleted` — сколько строк какой таблицы удалено |
-| `assemble` | сборка завершена; одна запись на сборку | 0 | 0 | `details`: `assembly_id`, `name`, `cut_operation_ids`, `products` (id, название, количество, единица). Нули — чтобы не считать дважды: куски уже учтены записями `cut` и `use` |
+| `assemble` | сборка завершена; одна запись на сборку | 0 | 0 | `details`: `assembly_id`, `name`, `cut_operation_ids`, `products` (id, название, количество, единица), `missing` (номера ненайденных заготовок, только если такие были), `customer` (`name`, `phone` заказчика текстом). Нули — чтобы не считать дважды: куски уже учтены записями `cut` и `use` |
 
 Записи резки (`cut`, `use`, `scrap`) связаны общим `cut_operation_id`. Отчёты строятся как суммы `quantity` и `length_mm` по этой таблице.
 
@@ -253,6 +271,8 @@ Alembic, асинхронный режим. Адрес БД берётся из 
 | `0ba50d8723d9` | `activity_log.product_id`; все прежние строки `movements` перенесены в журнал как `product_receive` / `product_issue` (с автором и временем, `details.from_movements = true`). `downgrade` удаляет эти записи; проверено дважды подряд, без задвоения |
 | `f6b8d0e2a457` | `products.unit` (по умолчанию `шт`); `upgrade` и `downgrade` проверены |
 | `c4459859a739` | Таблица `document_imports`, `products.sku`, `stock_items.document_import_id`, `movements.document_import_id`; `upgrade` и `downgrade` проверены |
+| `7a5ab1bf3112` | Таблица `customers`, `assemblies.customer_id`; `upgrade` и `downgrade` проверены |
+| `afc9651226e6` | `users.assembly_card_order`; `upgrade` и `downgrade` проверены |
 
 Ревизия `b2d4a6c8e013` пока не добавлена в git. Ревизия `a1c3f5e7b902` написана вручную с именованными ограничениями; её `upgrade` и `downgrade` проверены на живой базе.
 

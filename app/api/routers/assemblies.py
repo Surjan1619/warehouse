@@ -7,7 +7,7 @@ from app.api.deps import get_current_user
 from app.core.db import get_db
 from app.models.Alchemy_models import User
 from app.repo import assembly as repo
-from app.schemas.assembly import AssemblyCreate, AssemblyPlan, AssemblyPlanRequest, AssemblyRead
+from app.schemas.assembly import AssemblyCreate, AssemblyPlan, AssemblyPlanRequest, AssemblyRead, CardOrder
 
 router = APIRouter()
 
@@ -17,12 +17,30 @@ async def plan(plan_in: AssemblyPlanRequest, db: AsyncSession = Depends(get_db))
     """
     Preview an assembly: which stock items the pieces are cut from, what is
     left over, and whether there is enough of every product. Nothing is changed.
+    `exclude_item_ids` are not cut, `prefer_item_ids` are filled first.
     """
     return await repo.plan_assembly(
         db,
         materials=[line.model_dump() for line in plan_in.materials],
         products=[line.model_dump() for line in plan_in.products],
+        exclude_item_ids=plan_in.exclude_item_ids,
+        prefer_item_ids=plan_in.prefer_item_ids,
     )
+
+
+# Before "/{assembly_id}": otherwise "card-order" would be taken for an id
+@router.get("/card-order", response_model=CardOrder)
+async def get_card_order(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    """The current worker's order of the assembly cards; empty keys: the program's order."""
+    return CardOrder(keys=await repo.get_card_order(db, user.id))
+
+
+@router.put("/card-order", response_model=CardOrder)
+async def set_card_order(
+    order: CardOrder, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+):
+    """Keep the current worker's order of the cards; every worker has their own."""
+    return CardOrder(keys=await repo.set_card_order(db, user.id, order.keys))
 
 
 @router.post("/", response_model=AssemblyRead, status_code=201)
@@ -45,6 +63,8 @@ async def create(
         name=assembly_in.name,
         note=assembly_in.note,
         user_id=current_user.id,
+        missing_item_ids=assembly_in.missing_item_ids,
+        customer_id=assembly_in.customer_id,
     )
     if not created:
         response.status_code = 200

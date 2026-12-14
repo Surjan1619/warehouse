@@ -4,7 +4,7 @@ import { api } from '../api';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
 import { useAction, useList, numberOrNull, textOrNull } from '../hooks';
-import { UNITS, UNIT_NAMES, amount, groupByType, productLabel, unitOf } from '../productOptions';
+import { UNITS, UNIT_NAMES, amount, findProducts, groupByType, productLabel, unitOf } from '../productOptions';
 
 const emptyProduct = {
   name: '',
@@ -22,11 +22,22 @@ const emptyProduct = {
 // Пополнить товар, который уже есть в списке
 const RestockCard = ({ products, reload }) => {
   const [productId, setProductId] = useState('');
+  const [query, setQuery] = useState('');
   const [quantity, setQuantity] = useState('1');
   const { error, busy, run } = useAction();
   // Shown after a restock with the quantity the server reports
   const [done, setDone] = useState('');
   const chosen = products.find((p) => p.id === Number(productId));
+  // The chosen product stays in the list even if the search no longer matches it
+  const found = findProducts(products, query);
+  const shown = chosen && !found.includes(chosen) ? [chosen, ...found] : found;
+
+  const search = (text) => {
+    setQuery(text);
+    const matches = findProducts(products, text);
+    // One match is what the worker meant: no need to open the list
+    if (matches.length === 1) setProductId(String(matches[0].id));
+  };
 
   const restock = async (e) => {
     e.preventDefault();
@@ -37,6 +48,8 @@ const RestockCard = ({ products, reload }) => {
     }, '');
     if (!ok) return;
     setQuantity('1');
+    setQuery('');
+    setProductId('');
     setDone(`«${updated.name}»: теперь ${amount(updated.quantity, unitOf(updated))}`);
     await reload();
   };
@@ -44,15 +57,28 @@ const RestockCard = ({ products, reload }) => {
   return (
     <section className="card">
       <h2>Пополнить товар</h2>
+      <p className="muted card-hint">
+        Товар, который уже был на складе, выбирайте здесь, даже если он закончился: его не нужно заводить заново.
+      </p>
       {products.length === 0 ? (
         <p className="muted">Товаров пока нет — заведите первый ниже.</p>
       ) : (
         <form className="form-row" onSubmit={restock}>
+          <label>
+            Поиск
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+              placeholder="Название или код"
+              maxLength={100}
+            />
+          </label>
           <label className="wide">
-            Товар
+            Товар{query.trim() && ` (найдено: ${found.length})`}
             <select value={productId} onChange={(e) => setProductId(e.target.value)} required>
-              <option value="">— выберите —</option>
-              {groupByType(products).map((group) => (
+              <option value="">{found.length === 0 ? '— ничего не найдено —' : '— выберите —'}</option>
+              {groupByType(shown).map((group) => (
                 <optgroup key={group.title} label={group.title}>
                   {group.items.map((p) => <option key={p.id} value={p.id}>{productLabel(p)}</option>)}
                 </optgroup>
@@ -177,7 +203,7 @@ const NewProductCard = ({ reload }) => {
       </form>
       <Messages error={error} notice={notice} />
       <p className="muted card-hint">
-        Типы товаров заводит администратор. Места хранения — в <Link to="/catalog">справочниках</Link>.
+        Типы товаров и места хранения — в <Link to="/catalog">справочниках</Link>; типы заводит администратор.
       </p>
     </section>
   );

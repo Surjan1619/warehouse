@@ -239,7 +239,7 @@ async def test_suggest_when_nothing_is_long_enough(client, worker, material, rec
     _, headers = worker
     await receive(7000)
     found = await suggest(client, headers, material, [4000, 4000])
-    assert found == {"required_mm": 8000, "candidates": [], "longest_available_mm": 7000}
+    assert found == {"required_mm": 8000, "candidates": [], "longest_available_mm": 7000, "split_is_better": False}
 
 
 async def test_suggest_with_empty_stock(client, worker, material):
@@ -276,6 +276,51 @@ async def test_suggest_changes_nothing(client, worker, material, receive):
     await suggest(client, headers, material, [3000])
     items = (await client.get("/stock-items/", headers=headers)).json()
     assert [(i["length_mm"], i["status"]) for i in items] == [(7000, "in_stock")]
+
+
+# --- Using offcuts up instead of one long piece (owner, 27.11.2026) ---
+async def test_suggest_prefers_using_an_offcut_up(client, worker, material, receive):
+    _, headers = worker
+    offcut = (await receive(1000))[0]
+    pipes = await receive(7000, count=3)
+
+    found = await suggest(client, headers, material, [1000, 1000])
+    # One 7000 still holds both pieces and stays on offer, but splitting is better
+    assert [c["item"]["length_mm"] for c in found["candidates"]] == [7000]
+    assert found["split_is_better"] is True
+
+    pieces = [{"length_mm": 1000, "used": True}] * 2
+    layout = (await client.post("/cuts/plan", json={"material_id": material["id"], "pieces": pieces}, headers=headers)).json()
+    # The offcut is taken whole, the second piece comes from a 7000: 6000 is left instead of 5000
+    assert [(c["item"]["id"], c["remainder_mm"]) for c in layout["cuts"]] == [(offcut["id"], 0), (pipes[0]["id"], 6000)]
+    assert layout["unplaced"] == []
+
+
+async def test_suggest_splits_to_save_a_saw_cut(client, worker, material, receive):
+    _, headers = worker
+    await receive(1000)
+    await receive(7000)
+    # The offcut needs no cut at all, so splitting also loses less to the blade
+    found = await suggest(client, headers, material, [1000, 1000], kerf_mm=3)
+    assert found["split_is_better"] is True
+
+
+@pytest.mark.parametrize(
+    "stock, pieces",
+    [
+        ([1200, 7000], [1000, 1000]),  # the offcut would leave 200 mm of scrap
+        ([1500, 7000], [1000, 1000]),  # 500 + 6000 is no fewer pieces than 1500 + 5000
+        ([3500, 7000], [3000, 3000]),  # 500 + 4000 instead of 3500 + 1000
+        ([1000, 7000], [1000]),  # one piece: the exact fit is already the first candidate
+        ([7000, 7000], [1000, 1000]),  # no offcuts at all
+    ],
+)
+async def test_suggest_keeps_one_piece_when_splitting_does_not_pay(client, worker, material, receive, stock, pieces):
+    _, headers = worker
+    for length in stock:
+        await receive(length)
+    found = await suggest(client, headers, material, pieces)
+    assert found["candidates"] and found["split_is_better"] is False
 
 
 async def test_suggest_rejects_bad_input(client, worker, material):

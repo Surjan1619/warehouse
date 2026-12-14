@@ -13,9 +13,10 @@ test('an admin sees every section', () => {
   assert.equal(visibleSections(true).length, SECTIONS.length);
 });
 
-test('product types are managed only in the admin section', () => {
-  assert.equal(sectionOf('/admin/types').key, 'admin');
-  assert.ok(sectionOf('/admin/types').adminOnly);
+test('product types are in the catalog, which a worker sees too', () => {
+  assert.equal(sectionOf('/catalog/types').key, 'catalog');
+  assert.ok(!sectionOf('/catalog/types').adminOnly);
+  assert.equal(sectionOf('/admin/types'), null);
 });
 
 test('cutting and issuing goods are in one section, receiving in another', () => {

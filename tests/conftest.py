@@ -14,6 +14,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.core import rate_limit
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.jwt import create_access_token
@@ -27,6 +28,14 @@ TEST_URL = MAIN_URL.set(database=TEST_DATABASE)
 
 # Not a real credential: test users exist only inside the test database
 TEST_PASSWORD = "test-password"
+
+
+@pytest.fixture(autouse=True)
+def forget_failed_attempts():
+    """Failed logins of one test must not lock out the next one."""
+    for limiter in rate_limit.ALL:
+        limiter.clear()
+    yield
 
 
 @pytest_asyncio.fixture(scope="session")
