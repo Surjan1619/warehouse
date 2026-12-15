@@ -13,7 +13,7 @@ async def get_locations(db: AsyncSession = Depends(get_db)):
     """Fetch all warehouse locations."""
     return await get_all_locations(db)
 
-@router.post("/", response_model=LocationRead)
+@router.post("/", response_model=LocationRead, status_code=201)
 async def add_location(location_in: LocationCreate, db: AsyncSession = Depends(get_db)):
     """Create a new warehouse location."""
     return await create_location(db, name=location_in.name, capacity=location_in.capacity)

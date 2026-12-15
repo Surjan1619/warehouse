@@ -57,7 +57,7 @@ async def delete_material(db: AsyncSession, material_id: int) -> None:
         select(func.count()).select_from(StockItem).where(StockItem.material_id == material_id)
     )
     if in_use:
-        raise DomainError("Cannot delete material: stock items refer to it")
+        raise DomainError("Cannot delete material: stock items refer to it", status_code=409)
     await db.delete(material)
     await db.commit()
 
@@ -98,6 +98,11 @@ async def create_order(db: AsyncSession, data: dict) -> Order:
 async def update_order(db: AsyncSession, order_id: int, data: dict, user_id: int | None = None) -> Order:
     order = await get_order(db, order_id)
     new_status = data.get("status")
+    # A closed order is final: its pieces were already used or returned to stock,
+    # so reopening it or switching done <-> cancelled would leave them inconsistent.
+    # Repeating the current status and editing other fields stay allowed.
+    if new_status is not None and new_status != order.status and order.status not in ACTIVE_ORDER_STATUSES:
+        raise DomainError(f"Order {order.number} is closed (status: {order.status})")
     for key, value in data.items():
         setattr(order, key, value)
 

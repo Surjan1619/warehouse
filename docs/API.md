@@ -207,7 +207,7 @@ Authorization: Bearer <access_token>
 | Метод | Путь | Тело | Ответ |
 |---|---|---|---|
 | GET | `/locations/` | — | `[{"id", "name", "capacity"}]` |
-| POST | `/locations/` | `name` (до 50 символов), `capacity` (целое ≥ 0, необязательное) | созданное место; 409, если название занято |
+| POST | `/locations/` | `name` (1–50 символов), `capacity` (целое ≥ 0, необязательное) | 201 и созданное место; 409, если название занято |
 
 ## Поштучный учёт и резка
 
@@ -222,7 +222,7 @@ Authorization: Bearer <access_token>
 | GET | `/materials/` | Список |
 | POST | `/materials/` | Создать (201) |
 | PATCH | `/materials/{id}` | Изменить переданные поля |
-| DELETE | `/materials/{id}` | Удалить; 400, если есть заготовки этого материала |
+| DELETE | `/materials/{id}` | Удалить; 409, если есть заготовки этого материала |
 
 | Поле | Тип | Примечание |
 |---|---|---|
@@ -240,7 +240,7 @@ Authorization: Bearer <access_token>
 | GET | `/orders/?status=` | Список, новые сверху |
 | POST | `/orders/` | Создать (201) |
 | GET | `/orders/{id}` | Заказ с его заготовками (`items`) и их суммарной длиной (`total_length_mm`) |
-| PATCH | `/orders/{id}` | Изменить переданные поля, включая `status` |
+| PATCH | `/orders/{id}` | Изменить переданные поля, включая `status`. Закрытый заказ (`done`, `cancelled`) окончательный: сменить ему статус нельзя (400), остальные поля править можно |
 
 Поля: `customer_name` (обязательное), `number`, `customer_phone`, `address`, `gate_type`, `width_mm`, `height_mm`, `note`. Если `number` не передан, он создаётся автоматически в виде `ORD-00001`.
 

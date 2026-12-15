@@ -28,7 +28,8 @@ class LocationBase(BaseModel):
     capacity: int | None = Field(None, ge=0)
 
 class LocationCreate(LocationBase):
-    pass
+    # Only new names are checked: a blank name already in the database must not break the list
+    name: str = Field(..., min_length=1, max_length=50)
 
 class LocationRead(LocationBase):
     id: int
