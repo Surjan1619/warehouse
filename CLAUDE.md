@@ -2,7 +2,7 @@
 
 WMS (Warehouse Management System): учёт товаров на складе. Бэкенд на FastAPI + async SQLAlchemy + PostgreSQL, фронтенд на React 19 + Vite. Интерфейс и общение с пользователем — на русском.
 
-Подробности: [README.md](README.md), [docs/USER_GUIDE.md](docs/USER_GUIDE.md) (руководство пользователя; при изменении интерфейса обновлять), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/API.md](docs/API.md), [docs/DATABASE.md](docs/DATABASE.md), [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+Подробности: [README.md](README.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (рабочий запуск `docker-compose.prod.yml`, резервные копии), [docs/USER_GUIDE.md](docs/USER_GUIDE.md) (руководство пользователя; при изменении интерфейса обновлять), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/API.md](docs/API.md), [docs/DATABASE.md](docs/DATABASE.md), [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
 План работ — [docs/TODO.md](docs/TODO.md). Владелец хочет двигаться маленькими шагами: один пункт плана за раз, после каждого — проверка и отметка `[x]` в плане.
 

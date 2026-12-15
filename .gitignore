@@ -74,3 +74,6 @@ docs/alutech/
 # Local only: price list and the security report, not for a public repository
 calc.py
 SECURITY_REPORT.md
+
+# Database backups (docker-compose.prod.yml): real data, never committed
+backups/

@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     # One working shift: workers are not sent back to the login page during the day (owner, 26.11.2026)
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(720, ge=1, le=7 * 24 * 60)
+    # Write every SQL statement to the log: handy while developing, noise in production
+    SQL_ECHO: bool = True
 
     # Configure Pydantic to look for .env file and ignore extra variables
     model_config = SettingsConfigDict(env_file=".env", extra='ignore')

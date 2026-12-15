@@ -2,7 +2,7 @@ from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, Asyn
 from app.core.config import settings
 
 # Create an asynchronous SQLAlchemy engine using the database URL from settings
-engine = create_async_engine(settings.DATABASE_URL, echo=True)
+engine = create_async_engine(settings.DATABASE_URL, echo=settings.SQL_ECHO)
 
 # Create an asynchronous session factory
 # expire_on_commit=False prevents issues with object attributes expiring after commit

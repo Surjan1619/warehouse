@@ -1,0 +1,85 @@
+# Production stack for real daily work: PostgreSQL + backend + built site on
+# nginx + nightly backups. Separate from the development stack
+# (docker-compose.yml): its own project name, its own database volume, no live
+# reload, no open database or backend port. Every service restarts on its own
+# after a crash or a reboot.
+#
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Variables come from .env (see .env.example). Details: docs/DEPLOYMENT.md.
+
+name: warehouse-prod
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      args:
+        INSTALL_DEV: "false"
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-720}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SQL_ECHO: "false"
+    # The image's own command: migrations, then uvicorn without --reload.
+    # One process only: the password-attempt limits live in its memory.
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+    ports:
+      # The only open port. 8080 on the development computer; on a server set
+      # WEB_PORT=80 in .env (and put HTTPS in front, see docs/DEPLOYMENT.md)
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      - backend
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/scripts/schedule.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      TZ: ${BACKUP_TZ:-Asia/Yerevan}
+      BACKUP_TIME: ${BACKUP_TIME:-02:00}
+      BACKUP_KEEP: ${BACKUP_KEEP:-30}
+      # "yes" only when BACKUP_COPY_DIR is set in .env
+      BACKUP_COPY_SET: ${BACKUP_COPY_DIR:+yes}
+    volumes:
+      - ./scripts/backup:/scripts:ro
+      - ./backups:/backups
+      # Second place for every backup: another disk, a USB drive or a
+      # cloud-synced folder. Without BACKUP_COPY_DIR this is an unused folder.
+      - ${BACKUP_COPY_DIR:-./backups/.no-second-copy}:/backups-copy
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
