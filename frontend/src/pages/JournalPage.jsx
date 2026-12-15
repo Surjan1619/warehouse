@@ -6,6 +6,7 @@ import { Table } from '../components/Table';
 import { ACTION_LABELS } from '../labels';
 import { useList } from '../hooks';
 import { describeEvent, lengthOf, subjectOf } from '../journalText';
+import { blockText, canOfferUndo, confirmText } from '../undoText';
 
 const PAGE_SIZE = 50;
 
@@ -44,6 +45,9 @@ export const JournalPage = () => {
   const [page, setPage] = useState({ items: [], total: 0 });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  // Bumped after an undo to load the page again
+  const [version, setVersion] = useState(0);
 
   const query = buildQuery(filters, 0);
   useEffect(() => {
@@ -55,7 +59,29 @@ export const JournalPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [query]);
+  }, [query, version]);
+
+  // The administrator may undo any entry; the server tells why when it cannot
+  const undo = async (event) => {
+    if (!window.confirm(confirmText(event))) return;
+    setError('');
+    setNotice('');
+    try {
+      await api(`/actions/${event.id}/undo`, { method: 'POST' });
+      setNotice(`Отменено: ${describeEvent(event)}`);
+      setVersion((v) => v + 1);
+    } catch (err) {
+      let why = err.message;
+      try {
+        const action = await api(`/actions/${event.id}`);
+        const part = action.parts.find((p) => p.event.id === event.id && !p.item);
+        why = blockText((part ?? action).blocked) || why;
+      } catch {
+        // keep the server's message
+      }
+      setError(`Отменить нельзя: ${why}`);
+    }
+  };
 
   const loadMore = async () => {
     setBusy(true);
@@ -104,7 +130,7 @@ export const JournalPage = () => {
             Сбросить
           </button>
         </div>
-        <Messages error={error} />
+        <Messages error={error} notice={notice} />
       </section>
 
       <section className="card">
@@ -126,6 +152,7 @@ export const JournalPage = () => {
                     <th>Материал / товар</th>
                     <th className="num">Штук</th>
                     <th className="num">Длина, мм</th>
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
@@ -134,10 +161,24 @@ export const JournalPage = () => {
                       <td>{formatTime(event.created_at)}</td>
                       <td>{event.user?.username || '—'}</td>
                       <td><span className={`status action-${event.action}`}>{ACTION_LABELS[event.action]}</span></td>
-                      <td className="wrap">{describeEvent(event)}</td>
+                      <td className="wrap">
+                        {describeEvent(event)}
+                        {event.undone_at && (
+                          <span className="badge">
+                            отменено{event.undone_by ? `: ${event.undone_by.username}` : ''}, {formatTime(event.undone_at)}
+                          </span>
+                        )}
+                      </td>
                       <td>{subjectOf(event)}</td>
                       <td className="num">{event.quantity || '—'}</td>
                       <td className="num">{lengthOf(event)}</td>
+                      <td>
+                        {canOfferUndo(event) && (
+                          <button type="button" className="btn btn-ghost btn-warn btn-small" onClick={() => undo(event)}>
+                            Отменить
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

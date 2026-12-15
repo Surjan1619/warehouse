@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
+import { LastAction } from '../components/RecentActions';
 import { useAction, useList } from '../hooks';
 import { amount, groupByType, productLabel, unitOf } from '../productOptions';
 
@@ -77,6 +78,7 @@ export const IssuePage = () => {
           error={error.startsWith('Not enough in stock') ? 'На складе меньше, чем нужно выдать' : error || loadError}
           notice={done}
         />
+        {done && <LastAction trigger={done} onUndone={reload} />}
       </section>
     </Layout>
   );

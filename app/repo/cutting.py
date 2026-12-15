@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.errors import DomainError, NotFoundError
-from app.models.Alchemy_models import CutOperation, Location, Order, StockItem, User
+from app.models.Alchemy_models import ActivityEvent, CutOperation, Location, Order, StockItem, User
 from app.repo import activity
 from app.repo.stock import ACTIVE_ORDER_STATUSES, ITEM_LOAD, check_order_is_open, get_material
 
@@ -437,6 +437,25 @@ async def cancel_cut(db: AsyncSession, cut_id: int, user_id: int | None = None) 
     A cut whose piece was cut further cannot be undone until that later cut is
     cancelled: otherwise its pieces would hang on a piece that no longer exists.
     """
+    await apply_cancel_cut(db, cut_id, user_id)
+    await db.commit()
+    return await get_cut(db, cut_id)
+
+
+async def pieces_cut_further(db: AsyncSession, cut_id: int) -> list[str]:
+    """Codes of the pieces of a cut that were cut again: the cut cannot be undone before those."""
+    result = await db.execute(
+        select(StockItem).where(StockItem.cut_operation_id == cut_id, StockItem.status == "cut").order_by(StockItem.id)
+    )
+    return [piece.code for piece in result.scalars().all()]
+
+
+async def apply_cancel_cut(db: AsyncSession, cut_id: int, user_id: int | None = None) -> None:
+    """
+    `cancel_cut` inside the caller's transaction, without committing. The
+    journal entries of the cut (the cut, its use and scrap) are marked undone,
+    an `undo` entry is added, and an assembly left with nothing is marked too.
+    """
     result = await db.execute(select(CutOperation).where(CutOperation.id == cut_id).with_for_update())
     operation = result.scalar_one_or_none()
     if operation is None:
@@ -479,8 +498,20 @@ async def cancel_cut(db: AsyncSession, cut_id: int, user_id: int | None = None) 
     # Stored in UTC without an offset, like every other time in the database
     operation.cancelled_at = datetime.now(timezone.utc).replace(tzinfo=None)
     operation.cancelled_by_id = user_id
-    await db.commit()
-    return await get_cut(db, operation.id)
+
+    result = await db.execute(
+        select(ActivityEvent)
+        .where(ActivityEvent.cut_operation_id == operation.id, ActivityEvent.action != activity.UNDO)
+        .order_by(ActivityEvent.id)
+    )
+    events = result.scalars().all()
+    for event in events:
+        activity.set_undone(event, user_id)
+    cut_event = next((event for event in events if event.action == activity.CUT), None)
+    if cut_event is not None:
+        activity.journal_undo(db, cut_event, user_id, quantity=1, length_mm=source.length_mm)
+        await activity.close_parent(db, cut_event, user_id)
+    await db.flush()
 
 
 def _piece_status(piece: dict) -> str:

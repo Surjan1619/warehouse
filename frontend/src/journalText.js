@@ -14,6 +14,16 @@ export const productName = (event) => {
   return type ? `${name} (${type})` : name;
 };
 
+// What an undo entry took back, by the action of the undone entry
+const UNDO_OF = {
+  receive: 'приход заготовок',
+  cut: 'резка',
+  use: 'расход',
+  scrap: 'списание в отходы',
+  product_receive: 'приход товара',
+  product_issue: 'выдача товара',
+};
+
 const assemblyRef = (event) => (event.details?.assembly_id ? `, сборка №${event.details.assembly_id}` : '');
 
 // Entries written before units existed have none: those goods were pieces
@@ -76,6 +86,15 @@ export const describeEvent = (event) => {
       const groups = (details.groups || []).map((g) => CLEAR_GROUP_LABELS[g] ?? g).join(', ');
       const rows = Object.values(details.deleted || {}).reduce((sum, value) => sum + value, 0);
       return `База очищена: ${groups || '—'}; удалено строк: ${rows}`;
+    }
+    case 'undo': {
+      const what = UNDO_OF[details.of] ?? 'действие';
+      const pieces = details.codes?.length ? `: ${details.codes.join(', ')}` : '';
+      const goods = details.product_name
+        ? `: ${details.product_name} ${amount(event.quantity, details.unit ?? 'шт')}, теперь ${amount(details.quantity_after ?? 0, details.unit ?? 'шт')}`
+        : '';
+      const cut = details.of === 'cut' && code ? ` ${code}` : '';
+      return `Отменено: ${what}${cut}${pieces}${goods} (запись №${details.event_id ?? '?'})`;
     }
     default:
       return event.action;

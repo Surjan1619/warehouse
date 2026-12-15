@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
+import { LastAction } from '../components/RecentActions';
 import { useAction, useList, numberOrNull, textOrNull } from '../hooks';
 import { UNITS, UNIT_NAMES, amount, findProducts, groupByType, productLabel, unitOf } from '../productOptions';
 
@@ -101,6 +102,7 @@ const RestockCard = ({ products, reload }) => {
         </form>
       )}
       <Messages error={error} notice={done} />
+      {done && <LastAction trigger={done} onUndone={reload} />}
     </section>
   );
 };
@@ -202,6 +204,7 @@ const NewProductCard = ({ reload }) => {
         <button className="btn form-submit" type="submit" disabled={busy}>Добавить товар</button>
       </form>
       <Messages error={error} notice={notice} />
+      {notice && <LastAction trigger={notice} onUndone={reload} />}
       <p className="muted card-hint">
         Типы товаров и места хранения — в <Link to="/catalog">справочниках</Link>; типы заводит администратор.
       </p>

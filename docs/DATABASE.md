@@ -145,11 +145,12 @@ document_imports 1 ──── * stock_items   (stock_items.document_import_id)
 | `doc_date` | date | nullable; дата спецификации |
 | `supplier` | varchar(255) | nullable; поставщик из шапки документа |
 | `filename` | varchar(255) | nullable; имя загруженного файла |
-| `file_sha256` | varchar(64) | уникальный (`uq_document_imports_file_sha256`); хэш файла |
+| `file_sha256` | varchar(64) | хэш файла; уникален среди неотменённых документов (`uq_document_imports_file_sha256`) |
 | `user_id` | integer | FK → `users.id` (`fk_document_imports_user_id`), nullable, индекс; кто принял |
 | `created_at` | timestamp | `now()`, индекс |
+| `cancelled_at` | timestamp | nullable; когда отменены все строки документа (`repo/undo.py`) |
 
-Пара `number` + `doc_date` уникальна (`uq_document_imports_number_date`). Документ без номера отличается только хэшем файла.
+Пара `number` + `doc_date` уникальна (`uq_document_imports_number_date`). Документ без номера отличается только хэшем файла. Оба индекса уникальны только среди документов с `cancelled_at IS NULL`: отменённый документ можно принять заново.
 
 ### `materials`
 
@@ -211,14 +212,14 @@ document_imports 1 ──── * stock_items   (stock_items.document_import_id)
 
 ### `activity_log`
 
-Журнал действий. Только дополняется: записи не меняются и не удаляются.
+Журнал действий. Только дополняется: записи не удаляются. Единственное, что меняется у записи, — отметка об отмене (`undone_at`, `undone_by_id`); сама отмена пишется отдельной записью `undo`.
 
 | Колонка | Тип | Примечание |
 |---|---|---|
 | `id` | integer | PK |
 | `created_at` | timestamp | `now()`, индекс |
 | `user_id` | integer | FK → `users.id`, nullable; кто сделал |
-| `action` | varchar(30) | `receive` (приход заготовок), `cut` (резка), `use` (израсходовано), `scrap` (отходы), `assemble` (сборка), `product_receive` (приход товара), `product_issue` (расход товара), `import` (приход по документу), `reset` (очистка базы) |
+| `action` | varchar(30) | `receive` (приход заготовок), `cut` (резка), `use` (израсходовано), `scrap` (отходы), `assemble` (сборка), `product_receive` (приход товара), `product_issue` (расход товара), `import` (приход по документу), `missing` (нет на месте), `reset` (очистка базы), `undo` (отмена) |
 | `material_id` | integer | FK → `materials.id`, nullable |
 | `stock_item_id` | integer | FK → `stock_items.id`, nullable; заготовка, если действие касается одной |
 | `cut_operation_id` | integer | FK → `cut_operations.id`, nullable |
@@ -226,6 +227,8 @@ document_imports 1 ──── * stock_items   (stock_items.document_import_id)
 | `quantity` | integer | сколько штук, по умолчанию 1 |
 | `length_mm` | integer | их суммарная длина, по умолчанию 0 |
 | `details` | JSONB | nullable; дополнительные сведения |
+| `undone_at` | timestamp | nullable; когда действие отменено (`repo/undo.py`). У сборки и документа — когда отменены все их части; у прихода нескольких заготовок — когда отменены все заготовки |
+| `undone_by_id` | integer | FK → `users.id` (`fk_activity_log_undone_by_id`), nullable; кто отменил |
 
 Что записывается:
 
@@ -241,6 +244,8 @@ document_imports 1 ──── * stock_items   (stock_items.document_import_id)
 | `missing` | заготовку не нашли на месте при сборке (`POST /assemblies/`, `missing_item_ids`); одна запись на заготовку. Заготовка не меняется, запись — для проверки администратором | 1 | длина заготовки | `stock_item_id`, `material_id`; `details`: `assembly_id`, `name`, `code`, `status` (статус заготовки в тот момент) |
 | `reset` | администратор очистил базу (`POST /maintenance/clear`) | 0 | 0 | `details`: `groups` — что очищено (`stock`, `journal`, `catalog`), `deleted` — сколько строк какой таблицы удалено |
 | `assemble` | сборка завершена; одна запись на сборку | 0 | 0 | `details`: `assembly_id`, `name`, `cut_operation_ids`, `products` (id, название, количество, единица), `missing` (номера ненайденных заготовок, только если такие были), `customer` (`name`, `phone` заказчика текстом). Нули — чтобы не считать дважды: куски уже учтены записями `cut` и `use` |
+
+| `undo` | действие или его часть отменены (`POST /actions/{id}/undo`, а также отмена резки `POST /cuts/{id}/cancel`) | сколько штук (единиц товара) отменено | их длина | `details`: `event_id` — какая запись отменена, `of` — её действие; у прихода заготовок `item_ids` и `codes` отменённых заготовок, у товара `product_name`, `unit`, `quantity_after`. Отменённая запись получает `undone_at` |
 
 Записи резки (`cut`, `use`, `scrap`) связаны общим `cut_operation_id`. Отчёты строятся как суммы `quantity` и `length_mm` по этой таблице.
 
@@ -273,6 +278,7 @@ Alembic, асинхронный режим. Адрес БД берётся из 
 | `c4459859a739` | Таблица `document_imports`, `products.sku`, `stock_items.document_import_id`, `movements.document_import_id`; `upgrade` и `downgrade` проверены |
 | `7a5ab1bf3112` | Таблица `customers`, `assemblies.customer_id`; `upgrade` и `downgrade` проверены |
 | `afc9651226e6` | `users.assembly_card_order`; `upgrade` и `downgrade` проверены |
+| `f6f82062f004` | `activity_log.undone_at`, `undone_by_id`; `document_imports.cancelled_at`, уникальность документа — только среди неотменённых (частичные индексы вместо ограничений). `upgrade` и `downgrade` проверены; `downgrade` не пройдёт, если отменённый документ уже принят заново |
 
 Ревизия `b2d4a6c8e013` пока не добавлена в git. Ревизия `a1c3f5e7b902` написана вручную с именованными ограничениями; её `upgrade` и `downgrade` проверены на живой базе.
 

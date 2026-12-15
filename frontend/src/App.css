@@ -1481,3 +1481,89 @@ details.more summary {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+/* --- Мои действия и отмена (ActionCard) --- */
+.action-undo {
+  color: #c9a0ff;
+  border-color: rgba(201, 160, 255, 0.4);
+}
+
+.action-card {
+  padding: 0.8rem 1rem;
+  margin-bottom: 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+}
+
+.action-card.state-undone {
+  opacity: 0.6;
+}
+
+.action-card.state-undone .action-text {
+  text-decoration: line-through;
+}
+
+.action-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.action-title {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.action-text {
+  margin: 0.35rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.action-parts {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+}
+
+.action-part {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem 1rem;
+  padding: 0.45rem 0 0.45rem 0.8rem;
+  border-left: 2px solid rgba(255, 255, 255, 0.15);
+}
+
+.action-part + .action-part {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.action-part.undone .action-part-text {
+  text-decoration: line-through;
+  color: #888;
+}
+
+.action-part-text {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.action-part-why {
+  margin: 0.3rem 0 0;
+  color: #f0c674;
+  font-size: 0.85rem;
+}
+
+.action-fold summary {
+  margin-top: 0.6rem;
+  cursor: pointer;
+  color: #bbb;
+}
+
+.last-action {
+  margin-top: 1rem;
+}

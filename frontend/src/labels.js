@@ -23,6 +23,7 @@ export const ACTION_LABELS = {
   import: 'Приход по документу',
   missing: 'Нет на месте',
   reset: 'Очистка базы',
+  undo: 'Отмена',
 };
 
 // What a database clearing deleted, per table

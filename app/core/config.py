@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(720, ge=1, le=7 * 24 * 60)
     # Write every SQL statement to the log: handy while developing, noise in production
     SQL_ECHO: bool = True
+    # The warehouse's time zone as an offset from UTC (Asia/Yerevan, no summer time).
+    # "Today" for undoing one's own actions starts at local midnight.
+    WORK_UTC_OFFSET_HOURS: int = Field(4, ge=-12, le=14)
 
     # Configure Pydantic to look for .env file and ignore extra variables
     model_config = SettingsConfigDict(env_file=".env", extra='ignore')

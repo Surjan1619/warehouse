@@ -4,6 +4,7 @@ import { api } from '../api';
 import { CardNav, CardOrderEditor, MaterialCard, SelectionBar, SelectionList, TypeCard } from '../components/AssemblyCards';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
+import { LastAction } from '../components/RecentActions';
 import { STATUS_LABELS } from '../labels';
 import { useList } from '../hooks';
 import { amount, unitOf } from '../productOptions';
@@ -763,5 +764,6 @@ const DoneCard = ({ assembly, onClose }) => (
         </ul>
       </>
     )}
+    <LastAction trigger={assembly} />
   </section>
 );

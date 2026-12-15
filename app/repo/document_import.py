@@ -40,12 +40,15 @@ def file_hash(data: bytes) -> str:
 
 
 async def find_previous(db: AsyncSession, spec: sp.Specification, sha256: str) -> DocumentImport | None:
-    """The earlier import of the same document, if any."""
+    """The earlier import of the same document, if any. An undone import does not count."""
     same = [DocumentImport.file_sha256 == sha256]
     if spec.number:
         same.append((DocumentImport.number == spec.number) & (DocumentImport.doc_date == spec.date))
     result = await db.execute(
-        select(DocumentImport).options(joinedload(DocumentImport.user)).where(or_(*same)).order_by(DocumentImport.id)
+        select(DocumentImport)
+        .options(joinedload(DocumentImport.user))
+        .where(or_(*same), DocumentImport.cancelled_at.is_(None))
+        .order_by(DocumentImport.id)
     )
     return result.scalars().first()
 

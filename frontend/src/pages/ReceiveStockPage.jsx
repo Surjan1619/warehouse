@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
+import { LastAction } from '../components/RecentActions';
 import { useAction, useList, numberOrNull, textOrNull } from '../hooks';
 
 const emptyReceive = { material_id: '', length_mm: '', count: '1', location_id: '', note: '' };
@@ -98,6 +99,7 @@ export const ReceiveStockPage = () => {
           <Link className="btn btn-ghost" to={`/stock?material=${received.materialId}`}>
             Посмотреть в остатках
           </Link>
+          <LastAction trigger={received} />
         </section>
       )}
     </Layout>

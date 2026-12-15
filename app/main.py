@@ -3,7 +3,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
-from app.api.routers import activity, assemblies, auth, customers, imports, maintenance, cuts, locations, materials, orders, products, stock_items, users
+from app.api.routers import actions, activity, assemblies, auth, customers, imports, maintenance, cuts, locations, materials, orders, products, stock_items, users
 from app.core.errors import DomainError
 from app.api.deps import get_current_user
 from app.core.db import get_db
@@ -45,6 +45,7 @@ app.include_router(cuts.router, prefix="/cuts", tags=["cuts"], dependencies=auth
 app.include_router(assemblies.router, prefix="/assemblies", tags=["assemblies"], dependencies=authenticated)
 app.include_router(customers.router, prefix="/customers", tags=["customers"], dependencies=authenticated)
 app.include_router(imports.router, prefix="/imports", tags=["imports"], dependencies=authenticated)
+app.include_router(actions.router, prefix="/actions", tags=["actions"], dependencies=authenticated)
 
 
 @app.exception_handler(DomainError)
