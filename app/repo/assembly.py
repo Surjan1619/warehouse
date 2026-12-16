@@ -14,7 +14,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from app.core.errors import DomainError, NotFoundError
 from app.models.Alchemy_models import Assembly, Customer, Movement, Product, StockItem, User
 from app.repo import activity, inventory
-from app.repo.cutting import CUT_LOAD, _apply_cut, plan_multi_cut
+from app.repo.cutting import CUT_LOAD, _apply_cut, journal_missing, plan_multi_cut
 from app.repo.stock import get_material
 
 # At most this many pieces of one material per assembly
@@ -157,7 +157,9 @@ async def create_assembly(
             )
             issued.append({"product_id": product_id, "name": product.name, "quantity": quantity, "unit": product.unit or "шт"})
 
-        missing = await _journal_missing(db, missing_item_ids, cuts, assembly.id, name, user_id)
+        missing = await journal_missing(
+            db, missing_item_ids, cuts, user_id, {"assembly_id": assembly.id, "name": name}
+        )
 
         activity.add_event(
             db, activity.ASSEMBLE, user_id,
@@ -183,27 +185,6 @@ async def create_assembly(
         raise
 
     return await get_assembly(db, assembly.id), True
-
-
-async def _journal_missing(
-    db: AsyncSession, item_ids: list[int], cuts: list[dict], assembly_id: int, name: str | None, user_id: int | None
-) -> list[str]:
-    """One `missing` journal entry per item not found in place; returns their codes. No commit."""
-    cut_ids = {cut["source_item_id"] for cut in cuts}
-    codes = []
-    for item_id in dict.fromkeys(item_ids):  # each once, in the given order
-        if item_id in cut_ids:
-            raise DomainError("A piece marked as missing cannot be cut in the same assembly", status_code=422)
-        item = await db.get(StockItem, item_id)
-        if item is None:
-            raise NotFoundError("Stock item not found")
-        activity.add_event(
-            db, activity.MISSING, user_id,
-            material_id=item.material_id, stock_item_id=item.id, quantity=1, length_mm=item.length_mm,
-            details={"assembly_id": assembly_id, "name": name, "code": item.code, "status": item.status},
-        )
-        codes.append(item.code)
-    return codes
 
 
 async def get_assembly(db: AsyncSession, assembly_id: int) -> Assembly:

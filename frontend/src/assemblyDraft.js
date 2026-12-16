@@ -113,6 +113,13 @@ export const replacementOptions = (plannedMaterial, cut) => {
   return (plannedMaterial.free_items ?? []).filter((item) => !taken.has(item.id) && item.length_mm >= needed);
 };
 
+/** A planned material with the replacements of each of its cuts, as the material card shows it. */
+export const withOptions = (plannedMaterial) =>
+  plannedMaterial && {
+    ...plannedMaterial,
+    cuts: plannedMaterial.cuts.map((cut) => ({ ...cut, options: replacementOptions(plannedMaterial, cut) })),
+  };
+
 /** Body of POST /assemblies/plan. Lines being edited (not valid yet) are left out. */
 export const planRequest = (draft) => {
   const byMaterial = new Map();
@@ -162,6 +169,16 @@ export const unplacedOf = (plan, line) => {
   const missing = material.unplaced.filter((p) => p.length_mm === line.length_mm && p.used === line.used).length;
   return Math.min(missing, line.quantity);
 };
+
+/**
+ * Codes of free pipes already as long as a piece for stock of this line: the
+ * plan does not cut them (that would only renumber the pipe). Empty for pieces
+ * that go into the assembly.
+ */
+export const sameLengthOf = (plannedMaterial, line) =>
+  line.used
+    ? []
+    : (plannedMaterial?.same_length_items ?? []).filter((item) => item.length_mm === line.length_mm).map((item) => item.code);
 
 /** What is in stock of a product, per the plan; null when the plan does not know it yet. */
 export const availableOf = (plan, productId) =>

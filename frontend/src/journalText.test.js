@@ -125,6 +125,15 @@ test('a stock item not found in place asks for a check', () => {
   assert.match(describeEvent({ ...e, stock_item: null }), /^Нет на месте: T-000003/);
 });
 
+test('a stock item not found while cutting for stock says so', () => {
+  const e = event('missing', {
+    length_mm: 6000,
+    stock_item: { id: 3, code: 'T-000003' },
+    details: { code: 'T-000003', status: 'in_stock' },
+  });
+  assert.equal(describeEvent(e), 'Нет на месте: T-000003 (6\u00a0000 мм) — не нашли при резке на склад, проверить');
+});
+
 test('an assembly names the items that were not in place', () => {
   const e = event('assemble', { quantity: 0, details: { assembly_id: 8, cut_operation_ids: [1], missing: ['T-1', 'T-2'] } });
   assert.equal(describeEvent(e), 'Сборка №8 — резок: 1; нет на месте: T-1, T-2');

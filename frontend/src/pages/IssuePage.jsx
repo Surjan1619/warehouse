@@ -42,7 +42,7 @@ export const IssuePage = () => {
       <section className="card">
         <p className="muted card-hint">
           Выдача штучных товаров со склада: моторы, пульты, крепёж. Трубы и профили расходуются через{' '}
-          <Link to="/cut">«Резку»</Link>.
+          <Link to="/assembly">«Сборку»</Link>.
         </p>
         {inStock.length === 0 ? (
           <p className="muted">На складе нет штучных товаров.</p>

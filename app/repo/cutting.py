@@ -138,16 +138,33 @@ async def plan_multi_cut(
     items = {item.id: item for item in result.scalars().all() if item.id not in exclude_ids}
 
     lengths = [piece["length_mm"] for piece in pieces]
-    preferred = [(i.id, i.length_mm) for i in items.values() if i.id in prefer_ids]
-    others = [(i.id, i.length_mm) for i in items.values() if i.id not in prefer_ids]
-    assignment, unplaced = pack_pieces(preferred, lengths, kerf, material.min_usable_length_mm)
-    if unplaced:
-        # What did not fit into the chosen items goes to the rest, as without a choice
-        rest = unplaced
-        more, still = pack_pieces(others, [lengths[i] for i in rest], kerf, material.min_usable_length_mm)
-        for item_id, indexes in more.items():
-            assignment[item_id] = [rest[i] for i in indexes]
-        unplaced = [rest[i] for i in still]
+
+    def pack(usable: dict[int, StockItem]) -> tuple[dict[int, list[int]], list[int]]:
+        preferred = [(i.id, i.length_mm) for i in usable.values() if i.id in prefer_ids]
+        others = [(i.id, i.length_mm) for i in usable.values() if i.id not in prefer_ids]
+        assignment, unplaced = pack_pieces(preferred, lengths, kerf, material.min_usable_length_mm)
+        if unplaced:
+            # What did not fit into the chosen items goes to the rest, as without a choice
+            rest = unplaced
+            more, still = pack_pieces(others, [lengths[i] for i in rest], kerf, material.min_usable_length_mm)
+            for item_id, indexes in more.items():
+                assignment[item_id] = [rest[i] for i in indexes]
+            unplaced = [rest[i] for i in still]
+        return assignment, unplaced
+
+    # A piece for stock that is the whole item is no cut at all: the same piece
+    # would only get a new number. Such items are left out and the pieces
+    # planned again; each round leaves out at least one item, so it ends.
+    same: dict[int, StockItem] = {}
+    while True:
+        assignment, unplaced = pack({i: item for i, item in items.items() if i not in same})
+        idle = [
+            item_id for item_id, indexes in assignment.items()
+            if len(indexes) == 1 and not pieces[indexes[0]].get("used") and items[item_id].length_mm == lengths[indexes[0]]
+        ]
+        if not idle:
+            break
+        same.update((item_id, items[item_id]) for item_id in idle)
 
     cuts = []
     for item_id, indexes in assignment.items():
@@ -168,7 +185,9 @@ async def plan_multi_cut(
         "unplaced": [pieces[i] for i in unplaced],
         "longest_available_mm": max((i.length_mm for i in items.values()), default=None),
         # Everything that could be cut instead, shortest first
-        "free_items": sorted(items.values(), key=lambda i: (i.length_mm, i.id)),
+        "free_items": sorted((i for i in items.values() if i.id not in same), key=lambda i: (i.length_mm, i.id)),
+        # Items already as long as a piece for stock: not cut, the piece is there already
+        "same_length_items": sorted(same.values(), key=lambda i: (i.length_mm, i.id)),
     }
 
 
@@ -409,10 +428,38 @@ async def cut_item(
     return await get_cut(db, operation_id)
 
 
-async def cut_many(db: AsyncSession, cuts: list[dict], user_id: int | None = None) -> list[CutOperation]:
+async def journal_missing(
+    db: AsyncSession, item_ids: list[int], cuts: list[dict], user_id: int | None, details: dict | None = None
+) -> list[str]:
+    """
+    One `missing` journal entry per stock item the worker did not find in
+    place, for a later check; the items themselves do not change. `details`
+    says where it happened (an assembly). Returns their codes. No commit.
+    """
+    cut_ids = {cut["source_item_id"] for cut in cuts}
+    codes = []
+    for item_id in dict.fromkeys(item_ids):  # each once, in the given order
+        if item_id in cut_ids:
+            raise DomainError("A piece marked as missing cannot be cut in the same action", status_code=422)
+        item = await db.get(StockItem, item_id)
+        if item is None:
+            raise NotFoundError("Stock item not found")
+        activity.add_event(
+            db, activity.MISSING, user_id,
+            material_id=item.material_id, stock_item_id=item.id, quantity=1, length_mm=item.length_mm,
+            details={**(details or {}), "code": item.code, "status": item.status},
+        )
+        codes.append(item.code)
+    return codes
+
+
+async def cut_many(
+    db: AsyncSession, cuts: list[dict], user_id: int | None = None, missing_item_ids: list[int] = ()
+) -> list[CutOperation]:
     """
     Cut several stock items as one action: either every cut is saved or none.
     Each element of `cuts` holds `source_item_id` and `pieces`.
+    `missing_item_ids` are stock items not found in place: journalled, not changed.
     """
     operation_ids = []
     try:
@@ -420,6 +467,7 @@ async def cut_many(db: AsyncSession, cuts: list[dict], user_id: int | None = Non
             operation_ids.append(
                 await _apply_cut(db, cut["source_item_id"], cut["pieces"], note=cut.get("note"), user_id=user_id)
             )
+        await journal_missing(db, missing_item_ids, cuts, user_id)
     except Exception:
         # Undo the cuts already applied in this batch
         await db.rollback()

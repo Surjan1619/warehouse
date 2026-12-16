@@ -19,12 +19,16 @@ test('product types are in the catalog, which a worker sees too', () => {
   assert.equal(sectionOf('/admin/types'), null);
 });
 
-test('cutting and issuing goods are in one section, receiving in another', () => {
+test('assembling and issuing goods are in one section, receiving in another', () => {
   assert.equal(sectionOf('/assembly').key, 'issue');
-  assert.equal(sectionOf('/cut').key, 'issue');
   assert.equal(sectionOf('/issue').key, 'issue');
   assert.equal(sectionOf('/receive').key, 'receive');
   assert.equal(sectionOf('/receive/products').key, 'receive');
+});
+
+test('cutting for stock is with the stock, assembling comes first in the issue section', () => {
+  assert.equal(sectionOf('/cut').key, 'stock');
+  assert.equal(SECTIONS.find((s) => s.key === 'issue').pages[0].path, '/assembly');
 });
 
 test('pages outside the sections have none', () => {

@@ -69,10 +69,12 @@ export const describeEvent = (event) => {
         parts.length ? ` — ${parts.join('; ')}` : ''
       }`;
     }
-    case 'missing':
-      return `Нет на месте: ${code || details.code || 'заготовка'} (${mm(event.length_mm)}) — не нашли при сборке №${
-        details.assembly_id ?? '?'
-      }${details.name ? ` «${details.name}»` : ''}, проверить`;
+    case 'missing': {
+      const where = details.assembly_id
+        ? `при сборке №${details.assembly_id}${details.name ? ` «${details.name}»` : ''}`
+        : 'при резке на склад';
+      return `Нет на месте: ${code || details.code || 'заготовка'} (${mm(event.length_mm)}) — не нашли ${where}, проверить`;
+    }
     case 'import': {
       const doc = details.number ? `№ ${details.number}` : details.filename || '';
       const from = details.supplier ? `, ${details.supplier}` : '';

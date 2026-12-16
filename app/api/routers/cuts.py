@@ -59,6 +59,7 @@ async def cut_batch(
         db,
         cuts=[cut.model_dump() for cut in batch_in.cuts],
         user_id=current_user.id,
+        missing_item_ids=batch_in.missing_item_ids,
     )
 
 

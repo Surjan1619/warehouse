@@ -19,6 +19,8 @@ import {
   removeLine,
   replaceItem,
   replacementOptions,
+  sameLengthOf,
+  withOptions,
   resetChoice,
   restoreItem,
   saveDraft,
@@ -222,6 +224,20 @@ test('replacements are long enough and not cut already', () => {
   // Pieces of the first cut take 2500 mm
   assert.deepEqual(replacementOptions(material, material.cuts[0]).map((i) => i.id), [4, 5]);
   assert.deepEqual(replacementOptions({ cuts: material.cuts }, material.cuts[0]), []);
+  // The card gets every cut with its replacements; no plan yet, no card plan
+  assert.deepEqual(withOptions(material).cuts.map((c) => c.options.map((i) => i.id)), [[4, 5], [] ]);
+  assert.equal(withOptions(null), null);
+});
+
+test('pipes already as long as a piece for stock are named on its line', () => {
+  const planned = { same_length_items: [item(7, 1500), item(8, 1500), item(9, 2000)] };
+  assert.deepEqual(sameLengthOf(planned, { length_mm: 1500, used: false }), ['T-7', 'T-8']);
+  assert.deepEqual(sameLengthOf(planned, { length_mm: 1000, used: false }), []);
+  // A piece for the assembly may take such a pipe whole
+  assert.deepEqual(sameLengthOf(planned, { length_mm: 1500, used: true }), []);
+  // No plan yet, or a plan from before this field
+  assert.deepEqual(sameLengthOf(null, { length_mm: 1500, used: false }), []);
+  assert.deepEqual(sameLengthOf({}, { length_mm: 1500, used: false }), []);
 });
 
 test('an old draft without the choice lists loads with empty ones', () => {

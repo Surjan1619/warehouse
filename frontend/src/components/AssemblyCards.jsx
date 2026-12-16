@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { amount, findProducts, unitOf } from '../productOptions';
 import { materialTitle, moveKey, orderKeys, piecesText } from '../assemblyDeck';
+import { sameLengthOf } from '../assemblyDraft';
 
 // Cards of the assembly deck (pages/AssemblyPage.jsx): one material, one product
 // type, and the bar at the bottom with what is taken. The logic is in assemblyDeck.js.
@@ -46,11 +47,52 @@ export const CardNav = ({ index, count, taken, onGo }) => (
   </div>
 );
 
-// Отрезки одного материала: длины вводит работник, раскрой приходит от сервера
-export const MaterialCard = ({ material, lines, planned, planState, chosen, unplaced, actions, nav }) => {
+/**
+ * Pipes the worker did not find in place (×: it was found after all), and a
+ * reset of the pipes picked by hand. `when` says when they go to the journal.
+ */
+export const ChoiceNotes = ({ missing, canReset, when, onRestore, onReset }) => {
+  if (missing.length === 0 && !canReset) return null;
+  return (
+    <div className="item-choice-notes">
+      {missing.length > 0 && (
+        <div>
+          <b>Нет на месте:</b>{' '}
+          {missing.map((m) => (
+            <span key={m.id} className="missing-item">
+              <span className="code">{m.code}</span>
+              <button
+                type="button"
+                className="chip-remove"
+                title="Нашлась — снова можно резать"
+                aria-label={`${m.code} нашлась`}
+                onClick={() => onRestore(m.id)}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          <div className="small muted">Эти заготовки не будут резаться. {when} они попадут в журнал для проверки.</div>
+        </div>
+      )}
+      {canReset && (
+        <button type="button" className="btn btn-ghost btn-small" onClick={onReset}>
+          Подобрать заново
+        </button>
+      )}
+    </div>
+  );
+};
+
+/**
+ * Отрезки одного материала: длины вводит работник, раскрой приходит от сервера.
+ * Та же карточка — на странице «Резка на склад» (`forStock`): там все куски
+ * идут на склад, выбора «в сборку / на склад» и заголовка нет.
+ */
+export const MaterialCard = ({ material, lines, planned, planState, chosen, unplaced, actions, nav, forStock = false }) => {
   const [length, setLength] = useState('');
   const [quantity, setQuantity] = useState(1);
-  const [used, setUsed] = useState(true);
+  const [used, setUsed] = useState(!forStock);
   const [error, setError] = useState('');
   const lengthRef = useRef(null);
 
@@ -59,7 +101,7 @@ export const MaterialCard = ({ material, lines, planned, planState, chosen, unpl
     const value = Number(length);
     if (!Number.isInteger(value) || value <= 0) return setError('Длина — целое число миллиметров больше нуля');
     setError('');
-    actions.add({ material_id: material.id, length_mm: value, quantity, used });
+    actions.add({ material_id: material.id, length_mm: value, quantity, used: forStock ? false : used });
     setLength('');
     setQuantity(1);
     lengthRef.current?.focus();
@@ -69,7 +111,7 @@ export const MaterialCard = ({ material, lines, planned, planState, chosen, unpl
 
   return (
     <>
-      <h2 className="deck-title">{materialTitle(material)}</h2>
+      {!forStock && <h2 className="deck-title">{materialTitle(material)}</h2>}
 
       <form className="deck-form" onSubmit={add}>
         <label>
@@ -90,23 +132,25 @@ export const MaterialCard = ({ material, lines, planned, planState, chosen, unpl
           <span>Штук</span>
           <Stepper value={quantity} min={1} max={200} onChange={setQuantity} label="Штук" />
         </div>
-        <div className="segmented deck-wide" role="radiogroup" aria-label="Куда пойдут">
-          {[
-            [true, 'В сборку'],
-            [false, 'Вернуть на склад'],
-          ].map(([value, title]) => (
-            <button
-              key={title}
-              type="button"
-              role="radio"
-              aria-checked={used === value}
-              className={used === value ? 'active' : ''}
-              onClick={() => setUsed(value)}
-            >
-              {title}
-            </button>
-          ))}
-        </div>
+        {!forStock && (
+          <div className="segmented deck-wide" role="radiogroup" aria-label="Куда пойдут">
+            {[
+              [true, 'В сборку'],
+              [false, 'Вернуть на склад'],
+            ].map(([value, title]) => (
+              <button
+                key={title}
+                type="button"
+                role="radio"
+                aria-checked={used === value}
+                className={used === value ? 'active' : ''}
+                onClick={() => setUsed(value)}
+              >
+                {title}
+              </button>
+            ))}
+          </div>
+        )}
         {error && <p className="field-error deck-wide" role="alert">{error}</p>}
         <button className="btn deck-wide" type="submit" disabled={!length}>
           Добавить отрезок
@@ -117,22 +161,32 @@ export const MaterialCard = ({ material, lines, planned, planState, chosen, unpl
         <ul className="deck-lines" aria-label="Взятые отрезки">
           {lines.map((line) => {
             const short = unplaced(line);
+            const same = sameLengthOf(planned, line);
             return (
               <li key={line.id} className={short ? 'has-error' : ''}>
                 <div className="deck-line-text">
                   <b>{mm(line.length_mm)}</b>{' '}
-                  <button
-                    type="button"
-                    className="link-button small"
-                    title="Нажмите, чтобы поменять, куда пойдут куски"
-                    onClick={() => actions.update(line.id, { used: !line.used })}
-                  >
-                    {line.used ? 'в сборку' : 'на склад'}
-                  </button>
+                  {forStock ? (
+                    <span className="muted small">на склад</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="link-button small"
+                      title="Нажмите, чтобы поменять, куда пойдут куски"
+                      onClick={() => actions.update(line.id, { used: !line.used })}
+                    >
+                      {line.used ? 'в сборку' : 'на склад'}
+                    </button>
+                  )}
                   {short > 0 && (
                     <div className="field-error" role="alert">
                       {short === line.quantity ? 'Не хватает' : `Не хватает ${short} из ${line.quantity}`}: нет
-                      свободной заготовки такой длины
+                      {same.length > 0 ? ' более длинной заготовки, из которой его вырезать' : ' свободной заготовки такой длины'}
+                    </div>
+                  )}
+                  {same.length > 0 && (
+                    <div className="muted small">
+                      Уже на складе такой длины: {same.join(', ')} — их не режем, номер у них уже есть
                     </div>
                   )}
                 </div>

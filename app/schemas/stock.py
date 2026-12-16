@@ -245,6 +245,8 @@ class MultiCutPlan(BaseModel):
     # Pieces longer than every free stock item
     unplaced: list[CutPiece]
     longest_available_mm: int | None = None
+    # Free items exactly as long as a piece for stock: not cut, that piece is in stock already
+    same_length_items: list[StockItemRead] = Field(default_factory=list)
 
 
 class BatchCut(BaseModel):
@@ -256,3 +258,5 @@ class BatchCut(BaseModel):
 class BatchCutRequest(BaseModel):
     """Several cuts that are saved together or not at all."""
     cuts: list[BatchCut] = Field(..., min_length=1, max_length=50)
+    # Stock items the worker did not find in place: journalled for a check, not changed
+    missing_item_ids: list[int] = Field(default_factory=list, max_length=200)
