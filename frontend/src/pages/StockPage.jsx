@@ -97,7 +97,7 @@ export const StockPage = () => {
     summary.find((row) => row.material.id === materialId)?.material || materials.find((m) => m.id === materialId);
 
   return (
-    <Layout title="Остатки заготовок">
+    <Layout title="Заготовки на складе">
       <section className="card">
         <div className="card-head">
           <p className="muted card-hint">

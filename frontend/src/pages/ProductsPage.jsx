@@ -23,7 +23,7 @@ export const ProductsPage = () => {
   };
 
   return (
-    <Layout title="Остатки товаров">
+    <Layout title="Товары на складе">
       <section className="card">
         <p className="muted card-hint">
           Пополнить или завести товар — в разделе <Link to="/receive/products">«Приход»</Link>, выдать со склада — в

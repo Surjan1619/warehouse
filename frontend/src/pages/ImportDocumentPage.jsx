@@ -247,7 +247,7 @@ export const ImportDocumentPage = () => {
             ))}
           </ul>
           <p className="muted card-hint">
-            Номера заготовок нужно написать на трубах. Посмотреть их — в разделе <Link to="/stock">«Остатки»</Link>.
+            Номера заготовок нужно написать на трубах. Посмотреть их — в разделе <Link to="/stock">«Склад»</Link>.
           </p>
           <LastAction trigger={result} />
         </section>

@@ -5,7 +5,7 @@
 export const SECTIONS = [
   {
     key: 'stock',
-    title: 'Остатки',
+    title: 'Склад',
     hint: 'Что есть на складе',
     pages: [
       { path: '/stock', title: 'Заготовки', hint: 'Трубы и профили по материалам, поиск по номеру' },
