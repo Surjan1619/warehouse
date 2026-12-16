@@ -17,6 +17,8 @@ import { ReceiveStockPage } from './pages/ReceiveStockPage';
 import { ReceiveProductsPage } from './pages/ReceiveProductsPage';
 import { ImportDocumentPage } from './pages/ImportDocumentPage';
 import { IssuePage } from './pages/IssuePage';
+import { Assembly2Page } from './pages/Assembly2Page';
+import { ClientsPage } from './pages/ClientsPage';
 import { ProductTypesPage } from './pages/ProductTypesPage';
 import { visibleSections } from './navigation';
 
@@ -259,6 +261,8 @@ function App() {
         <Route path="/receive/products" element={<ProtectedRoute><ReceiveProductsPage /></ProtectedRoute>} />
         <Route path="/receive/document" element={<ProtectedRoute><ImportDocumentPage /></ProtectedRoute>} />
         <Route path="/issue" element={<ProtectedRoute><IssuePage /></ProtectedRoute>} />
+        <Route path="/assembly2" element={<ProtectedRoute><Assembly2Page /></ProtectedRoute>} />
+        <Route path="/clients" element={<ProtectedRoute><ClientsPage /></ProtectedRoute>} />
         <Route path="/catalog/types" element={<ProtectedRoute><ProductTypesPage /></ProtectedRoute>} />
         {/* The page used to be in the admin section; old bookmarks still work */}
         <Route path="/admin/types" element={<Navigate to="/catalog/types" replace />} />

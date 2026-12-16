@@ -2,7 +2,7 @@
 
 WMS (Warehouse Management System): учёт товаров на складе. Бэкенд на FastAPI + async SQLAlchemy + PostgreSQL, фронтенд на React 19 + Vite. Интерфейс и общение с пользователем — на русском.
 
-Подробности: [README.md](README.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (рабочий запуск `docker-compose.prod.yml`, резервные копии), [docs/USER_GUIDE.md](docs/USER_GUIDE.md) (руководство пользователя; при изменении интерфейса обновлять), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/API.md](docs/API.md), [docs/DATABASE.md](docs/DATABASE.md), [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+Подробности: [README.md](README.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (рабочий запуск `docker-compose.prod.yml`, резервные копии), [docs/USER_GUIDE.md](docs/USER_GUIDE.md) (руководство пользователя; при изменении интерфейса обновлять), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/API.md](docs/API.md), [docs/DATABASE.md](docs/DATABASE.md), [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md), [docs/PLATFORM.md](docs/PLATFORM.md) (план: главное меню и отдельные сервисы, пока не начат).
 
 План работ — [docs/TODO.md](docs/TODO.md). Владелец хочет двигаться маленькими шагами: один пункт плана за раз, после каждого — проверка и отметка `[x]` в плане.
 
@@ -68,6 +68,7 @@ app/
   repo/stock.py            # материалы, заказы, заготовки (поштучный учёт)
   repo/cutting.py          # резка: plan_cut, cut_item, cut_many, подбор (suggest_sources), раскладка (pack_pieces), journal_missing
   repo/activity.py         # журнал действий: add_event (без commit), list_events; части сборки и документа (parts_of, parent_of)
+  repo/gates.py            # «Сборка 2»: шаблон ворот (формулы из gate-calculator) и сопоставление строк со справочником, POST /gates/bill
   repo/quick_lengths.py    # частые длины материалов из журнала (кнопки на сайте), GET /materials/quick-lengths
   repo/undo.py             # отмена действий целиком и по частям: recent, view, undo; кто и когда может отменять
   repo/inventory.py        # приход и расход штучных товаров (receive_product, issue_product) с записью в movements
@@ -87,6 +88,7 @@ frontend/src/api.js        # вызовы API, сессия (токен и по�
 frontend/src/hooks.js      # useList, useAction — общая логика страниц
 frontend/src/labels.js     # русские названия ролей и статусов
 frontend/src/recentCuts.js # недавние резки для быстрого повтора (localStorage), с тестами
+frontend/src/assembly2.js  # «Сборка 2»: черновик, состав → черновик сборки (assemblyDraft.js), маршрут по складу, с тестами
 frontend/src/lengthInput.js # разбор длины, как её вводят («2700», «2,7 м», «270 см»), с тестами
 frontend/src/stockCut.js   # резка на склад: список кусков (тот же черновик, что у сборки), тело POST /cuts/batch, с тестами
 frontend/src/undoText.js   # тексты отмены: причины, вопрос перед отменой, подписи кнопок, с тестами
@@ -100,10 +102,10 @@ frontend/src/importText.js # тексты предпросмотра и итог
 frontend/src/tableLabels.js # подписи колонок в ячейках таблицы (data-label) для вида на телефоне, с тестами
 frontend/src/components/   # Layout (разделы и вкладки), Messages (ошибка / успех), AssemblyCards (карточки сборки),
                            # ChoiceNotes («Нет на месте» и «Подобрать заново»), ActionCard (действие с отменой), RecentActions (RecentActions на главной, LastAction после действия),
-                           # LengthField и QuickLengths (поле длины и кнопки частых длин), Table (таблица, на телефоне — карточки строк)
+                           # Clients (ClientForm, NewClient, ClientPicker), LengthField и QuickLengths (поле длины и кнопки частых длин), Table (таблица, на телефоне — карточки строк)
 frontend/src/pages/        # остатки: StockPage, ProductsPage, CutPage (резка на склад); приход: ReceiveStockPage, ReceiveProductsPage;
                            # приход по документу: ImportDocumentPage;
-                           # расход: AssemblyPage, IssuePage; CatalogPage; админ: ProductTypesPage, JournalPage, ClearDatabasePage
+                           # расход: AssemblyPage, Assembly2Page, IssuePage; ClientsPage; CatalogPage; админ: ProductTypesPage, JournalPage, ClearDatabasePage
 ```
 
 ## Правила работы с кодом
@@ -116,6 +118,7 @@ frontend/src/pages/        # остатки: StockPage, ProductsPage, CutPage (�
 - **Резка без commit.** Логика резки живёт в `_apply_cut`, который не делает commit; `cut_item` и `cut_many` — обёртки с commit. Новый код, режущий заготовки, должен вызывать `_apply_cut` внутри своей транзакции.
 - **Сборка.** Всё, что берётся для одного изделия, — `assemblies`; резки и движения товаров ссылаются на неё через `assembly_id`. Завершение (`create_assembly`) режет через `_apply_cut` и списывает через `inventory.apply_quantity_change` (оба без commit) в одной транзакции; повторная отправка с тем же `client_key` возвращает уже сохранённую сборку. У новой сборки обязателен заказчик (`customer_id`, решение владельца от 04.12.2026). Свой порядок карточек сборки у каждого работника хранится в `users.assembly_card_order` (`/assemblies/card-order`). На странице сборки прокручивается только сама страница (у карточек нет своей прокрутки), а доводка до карточки — в JS (`settleOffset` в `assemblyDeck.js`, `useDeckScroll` в `AssemblyPage.jsx`). CSS `scroll-snap` и высоту в `dvh` там не использовать: на телефоне экран дёргался и сам перелистывал (проверка владельца 04.12.2026). Режутся только заготовки `in_stock`, как в предпросмотре. Отмена сборки — через `/actions` (`repo/undo.py`), целиком или по частям. Работник может поправить раскрой: `exclude_item_ids` / `prefer_item_ids` в `POST /assemblies/plan` (`plan_multi_cut` с `exclude_ids` / `prefer_ids`), а ненайденные заготовки (`missing_item_ids`) при завершении пишутся в журнал как `missing`, сами заготовки не меняются (решение владельца от 19.11.2026).
 - **Один способ резать** (решение владельца от 16.12.2026). Резка для работы — только в «Сборке» (у неё есть заказчик). Страница `/cut` — «Резка на склад» в разделе «Склад»: все куски идут на склад (`used: false`), трубы подбираются той же карточкой `MaterialCard` (`forStock`) через `POST /assemblies/plan`, режутся `POST /cuts/batch` с `missing_item_ids`. API `/cuts` по-прежнему принимает `used: true`. Кусок на склад не планируется из заготовки ровно его длины (`plan_multi_cut` пропускает её, `same_length_items`): это была бы та же заготовка с новым номером. Новый способ выбора трубы делать в `MaterialCard`, чтобы он был на обеих страницах.
+- **«Сборка 2»** (проба с 16.12.2026, решения владельца в docs/TODO.md, п. 15). Старую «Сборку» (`AssemblyPage.jsx`, `AssemblyCards.jsx` в части сборки, `assemblyDraft.js`) не менять: она — запасной вариант. «Сборка 2» только считает состав (`repo/gates.py`, код, не база) и превращает его в обычный черновик сборки (`toAssemblyDraft`), раскрой и сохранение — общие (`/assemblies`). Шаблон и сопоставление со справочником будут меняться, выбор мотора по весу — позже (нужны веса).
 - **Ввод длины** (решение владельца от 16.12.2026). Длину на сайте вводят через `LengthField` и разбирают `parseLength` (`lengthInput.js`), а не `type="number"`: число с запятой или точкой без единицы — метры, целое без единицы — миллиметры, понимаются «м», «см», «мм». На сервер уходят целые миллиметры. Частые длины (`useQuickLengths` в `hooks.js`) считаются по журналу, ничего настраивать не надо; в карточке материала нажатие сразу добавляет кусок, в приходе — только заполняет поле.
 - **Единица товара.** У товара есть `unit`: `шт`, `пар` или `кмт`. Количество хранится как пришло: 100 пар — это `quantity = 100, unit = "пар"`, не 200. На сайте количество показывать через `amount()` из `productOptions.js`, в журнал единица пишется в `details.unit`.
 - **Приход по документу.** Спецификация поставщика читается `spec_parser` (без БД), сопоставляется по коду поставщика (`sku`) и принимается `document_import.confirm_import` одной транзакцией. Подтверждение заново читает файл, строкам из браузера не доверяет. Один документ (номер + дата или тот же файл) принимается один раз. Тесты — на обезличенных копиях настоящих спецификаций в `tests/fixtures/spec_sample_*.xlsm` (делаются `scripts/anonymize_spec.py`: без реквизитов, цен и макросов). Настоящие документы поставщика в git не класть: в них банковские реквизиты и цены; `docs/import_docs/` в `.gitignore`.

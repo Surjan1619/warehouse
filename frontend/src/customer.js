@@ -111,3 +111,11 @@ export const normalizeCustomer = (value) => {
     original: id !== null && value.original && typeof value.original === 'object' ? value.original : null,
   };
 };
+
+/** Server messages about a client, in Russian. */
+export const clientErrorText = (message) => {
+  if (message === 'A customer with this phone already exists') return 'Клиент с таким телефоном уже есть. Найдите его в поиске.';
+  if (message === 'Invalid phone number') return 'Проверьте телефон: нужно от 6 до 15 цифр.';
+  if (message === 'Customer not found') return 'Этого клиента больше нет в базе.';
+  return message;
+};

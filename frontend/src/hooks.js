@@ -72,3 +72,26 @@ export function useQuickLengths(kind) {
   }, [kind]);
   return (materialId) => map.get(Number(materialId)) ?? [];
 }
+
+/** Клиенты по набранному телефону или имени; пустой запрос — последние. */
+export function useClientSearch(query, version = 0) {
+  const [found, setFound] = useState({ query: null, list: [] });
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let current = true;
+    const timer = setTimeout(() => {
+      api(`/customers/?q=${encodeURIComponent(query.trim())}`)
+        .then((list) => {
+          if (!current) return;
+          setFound({ query, list });
+          setError('');
+        })
+        .catch((err) => current && setError(err.message));
+    }, 300);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [query, version]);
+  return { list: found.list, searching: found.query !== query, error };
+}

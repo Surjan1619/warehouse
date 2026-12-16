@@ -6,7 +6,7 @@ import { SECTIONS, sectionHome, sectionOf, visibleSections } from './navigation.
 
 test('a worker does not see the admin section', () => {
   const keys = visibleSections(false).map((s) => s.key);
-  assert.deepEqual(keys, ['stock', 'receive', 'issue', 'catalog']);
+  assert.deepEqual(keys, ['stock', 'receive', 'issue', 'clients', 'catalog']);
 });
 
 test('an admin sees every section', () => {
@@ -29,6 +29,12 @@ test('assembling and issuing goods are in one section, receiving in another', ()
 test('cutting for stock is with the stock, assembling comes first in the issue section', () => {
   assert.equal(sectionOf('/cut').key, 'stock');
   assert.equal(SECTIONS.find((s) => s.key === 'issue').pages[0].path, '/assembly');
+});
+
+test('clients have their own section, the new assembly sits next to the old one', () => {
+  assert.equal(sectionOf('/clients').key, 'clients');
+  assert.equal(sectionOf('/assembly2').key, 'issue');
+  assert.deepEqual(sectionOf('/assembly2').pages.map((p) => p.path).slice(0, 2), ['/assembly', '/assembly2']);
 });
 
 test('pages outside the sections have none', () => {
