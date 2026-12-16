@@ -6,7 +6,7 @@ import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
 import { Table } from '../components/Table';
 import { STATUS_LABELS } from '../labels';
-import { useAction, useList } from '../hooks';
+import { useAction, useList, useQuickLengths } from '../hooks';
 import { materialTitle } from '../assemblyDeck';
 import {
   allLinesValid,
@@ -44,6 +44,8 @@ export const CutPage = () => {
   const preferredMaterial = params.get('material') || '';
 
   const [materials, , loadError] = useList('/materials/');
+  // The lengths of each material cut most often, as buttons on the card
+  const quickOf = useQuickLengths('cut');
   const [materialId, setMaterialId] = useState(preferredMaterial);
   const [draft, setDraft] = useState(() => stockDraft(preferredId));
   const [plan, setPlan] = useState(null);
@@ -206,6 +208,7 @@ export const CutPage = () => {
             chosen={draft.chosen}
             unplaced={(line) => (fresh ? unplacedOf(plan, line) : 0)}
             actions={actions}
+            quick={quickOf(material.id)}
             nav={null}
           />
         )}

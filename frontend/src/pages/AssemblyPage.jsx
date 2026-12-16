@@ -14,7 +14,7 @@ import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
 import { LastAction } from '../components/RecentActions';
 import { STATUS_LABELS } from '../labels';
-import { useList } from '../hooks';
+import { useList, useQuickLengths } from '../hooks';
 import { amount, unitOf } from '../productOptions';
 import {
   addCut,
@@ -274,6 +274,8 @@ const useDeckScroll = (deckRef, setCurrent, state) => {
 export const AssemblyPage = () => {
   const [materials, , materialsError] = useList('/materials/');
   const [products, reloadProducts, productsError] = useList('/products/');
+  // The lengths of each material cut most often, as buttons on its card
+  const quickOf = useQuickLengths('cut');
   const [draft, setDraftState] = useState(loadDraft);
   const [plan, setPlan] = useState(null);
   // Signature of the draft the plan was made for; a plan for another draft is stale
@@ -523,6 +525,7 @@ export const AssemblyPage = () => {
           chosen={draft.chosen}
           unplaced={(line) => (fresh ? unplacedOf(plan, line) : 0)}
           actions={cutActions}
+          quick={quickOf(card.material.id)}
           nav={navOf(index, linesOf(draft, card).length > 0)}
         />
       );

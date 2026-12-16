@@ -6,6 +6,7 @@ import { Messages } from '../components/Messages';
 import { Table } from '../components/Table';
 import { STATUS_LABELS } from '../labels';
 import { useAction, useList } from '../hooks';
+import { parseLength } from '../lengthInput';
 import { PAGE_SIZE, metres, pageCount, pageQuery, pageRange } from '../pagination';
 
 const materialTitle = (m) => [m.name, m.color, m.sku && `арт. ${m.sku}`].filter(Boolean).join(' · ');
@@ -73,13 +74,14 @@ export const StockPage = () => {
 
   // Correct a length entered wrongly at receipt; the server refuses it for cut pieces
   const correctLength = async (item) => {
-    const answer = window.prompt(`Правильная длина ${item.code}, мм`, String(item.length_mm));
+    const answer = window.prompt(`Правильная длина ${item.code} (мм, или в метрах: 2,7 м)`, String(item.length_mm));
     if (answer === null) return;
-    const length = Number(answer.replace(/\s/g, ''));
-    if (!Number.isInteger(length) || length <= 0) {
-      window.alert('Длина — целое число миллиметров больше нуля');
+    const parsed = parseLength(answer);
+    if (parsed.error || parsed.mm === null) {
+      window.alert(parsed.error || 'Введите длину');
       return;
     }
+    const length = parsed.mm;
     if (length === item.length_mm) return;
     const ok = await rowAction.run(async () => {
       await api(`/stock-items/${item.id}`, { method: 'PATCH', body: { length_mm: length } });

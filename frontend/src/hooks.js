@@ -53,3 +53,22 @@ export function useAction() {
 // Empty form fields are sent as null; numeric ones as numbers
 export const textOrNull = (value) => (value.trim() === '' ? null : value.trim());
 export const numberOrNull = (value) => (value === '' ? null : Number(value));
+
+/**
+ * Quick lengths per material (GET /materials/quick-lengths): `cut` or
+ * `receive`. Returns a function material id -> lengths; without history or
+ * on an error simply none, the page works all the same.
+ */
+export function useQuickLengths(kind) {
+  const [map, setMap] = useState(() => new Map());
+  useEffect(() => {
+    let current = true;
+    api(`/materials/quick-lengths?kind=${kind}`)
+      .then((rows) => current && setMap(new Map(rows.map((row) => [row.material_id, row.lengths_mm]))))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [kind]);
+  return (materialId) => map.get(Number(materialId)) ?? [];
+}

@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import { amount, findProducts, unitOf } from '../productOptions';
 import { materialTitle, moveKey, orderKeys, piecesText } from '../assemblyDeck';
 import { sameLengthOf } from '../assemblyDraft';
+import { parseLength } from '../lengthInput';
+import { LengthField, QuickLengths } from './LengthField';
 
 // Cards of the assembly deck (pages/AssemblyPage.jsx): one material, one product
 // type, and the bar at the bottom with what is taken. The logic is in assemblyDeck.js.
@@ -89,21 +91,37 @@ export const ChoiceNotes = ({ missing, canReset, when, onRestore, onReset }) => 
  * Та же карточка — на странице «Резка на склад» (`forStock`): там все куски
  * идут на склад, выбора «в сборку / на склад» и заголовка нет.
  */
-export const MaterialCard = ({ material, lines, planned, planState, chosen, unplaced, actions, nav, forStock = false }) => {
+export const MaterialCard = ({
+  material,
+  lines,
+  planned,
+  planState,
+  chosen,
+  unplaced,
+  actions,
+  nav,
+  forStock = false,
+  quick = [],
+}) => {
   const [length, setLength] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [used, setUsed] = useState(!forStock);
   const [error, setError] = useState('');
   const lengthRef = useRef(null);
 
+  // Add pieces of this length with the count and destination chosen now
+  const addLength = (length_mm) => {
+    setError('');
+    actions.add({ material_id: material.id, length_mm, quantity, used: forStock ? false : used });
+    setQuantity(1);
+  };
+
   const add = (e) => {
     e.preventDefault();
-    const value = Number(length);
-    if (!Number.isInteger(value) || value <= 0) return setError('Длина — целое число миллиметров больше нуля');
-    setError('');
-    actions.add({ material_id: material.id, length_mm: value, quantity, used: forStock ? false : used });
+    const parsed = parseLength(length);
+    if (parsed.error || parsed.mm === null) return setError(parsed.error || 'Введите длину');
+    addLength(parsed.mm);
     setLength('');
-    setQuantity(1);
     lengthRef.current?.focus();
   };
 
@@ -114,20 +132,14 @@ export const MaterialCard = ({ material, lines, planned, planState, chosen, unpl
       {!forStock && <h2 className="deck-title">{materialTitle(material)}</h2>}
 
       <form className="deck-form" onSubmit={add}>
-        <label>
-          Длина, мм
-          <input
-            ref={lengthRef}
-            type="number"
-            inputMode="numeric"
-            value={length}
-            min={1}
-            step={1}
-            placeholder="например 3000"
-            aria-invalid={Boolean(error)}
-            onChange={(e) => setLength(e.target.value)}
-          />
-        </label>
+        <LengthField
+          inputRef={lengthRef}
+          value={length}
+          onChange={(value) => {
+            setLength(value);
+            setError('');
+          }}
+        />
         <div className="deck-field">
           <span>Штук</span>
           <Stepper value={quantity} min={1} max={200} onChange={setQuantity} label="Штук" />
@@ -151,8 +163,13 @@ export const MaterialCard = ({ material, lines, planned, planState, chosen, unpl
             ))}
           </div>
         )}
+        {quick.length > 0 && (
+          <div className="deck-wide">
+            <QuickLengths lengths={quick} title="Часто, сразу добавить" onPick={addLength} />
+          </div>
+        )}
         {error && <p className="field-error deck-wide" role="alert">{error}</p>}
-        <button className="btn deck-wide" type="submit" disabled={!length}>
+        <button className="btn deck-wide" type="submit" disabled={!length.trim()}>
           Добавить отрезок
         </button>
       </form>

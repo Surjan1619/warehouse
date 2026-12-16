@@ -32,6 +32,12 @@ class MaterialUpdate(BaseModel):
     min_usable_length_mm: int | None = Field(None, ge=0)
 
 
+class QuickLengths(BaseModel):
+    """The lengths of one material used most often lately, shortest first."""
+    material_id: int
+    lengths_mm: list[int]
+
+
 class MaterialRead(MaterialBase):
     id: int
     model_config = ConfigDict(from_attributes=True)

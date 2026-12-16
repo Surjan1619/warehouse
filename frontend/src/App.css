@@ -1567,3 +1567,21 @@ details.more summary {
 .last-action {
   margin-top: 1rem;
 }
+
+/* Quick lengths: the lengths of a material used most often, one tap each */
+.quick-lengths {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.quick-lengths .btn {
+  min-width: 4.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Under a length field: what the program understood ("= 2 700 мм") */
+.length-field .small {
+  font-size: 0.8rem;
+}

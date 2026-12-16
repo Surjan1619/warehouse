@@ -1,11 +1,13 @@
 from typing import List
 
-from fastapi import APIRouter, Depends
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_db
-from app.repo import stock
-from app.schemas.stock import MaterialCreate, MaterialRead, MaterialUpdate
+from app.repo import quick_lengths, stock
+from app.schemas.stock import MaterialCreate, MaterialRead, MaterialUpdate, QuickLengths
 
 router = APIRouter()
 
@@ -14,6 +16,21 @@ router = APIRouter()
 async def get_materials(db: AsyncSession = Depends(get_db)):
     """Fetch the catalogue of cuttable materials."""
     return await stock.get_all_materials(db)
+
+
+@router.get("/quick-lengths", response_model=List[QuickLengths])
+async def get_quick_lengths(
+    kind: Literal["cut", "receive"] = "cut",
+    limit: int = Query(quick_lengths.MAX_LENGTHS, ge=1, le=12),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    The lengths of each material used most often lately, for quick buttons:
+    `cut` — piece lengths asked for in cuts, `receive` — lengths received.
+    Shortest first; materials without any are left out.
+    """
+    found = await quick_lengths.quick_lengths(db, kind, limit)
+    return [QuickLengths(material_id=material_id, lengths_mm=lengths) for material_id, lengths in sorted(found.items())]
 
 
 @router.post("/", response_model=MaterialRead, status_code=201)
