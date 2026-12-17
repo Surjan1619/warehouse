@@ -95,3 +95,19 @@ export function useClientSearch(query, version = 0) {
   }, [query, version]);
   return { list: found.list, searching: found.query !== query, error };
 }
+
+/** Materials and products below their minimum (GET /low-stock/); none on an error. */
+export function useLowStock() {
+  const [entries, setEntries] = useState([]);
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    let current = true;
+    api('/low-stock/')
+      .then((list) => current && setEntries(list))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [version]);
+  return [entries, () => setVersion((v) => v + 1)];
+}

@@ -4,6 +4,7 @@ import './App.css';
 import { api, login, getToken, getUser, isAdmin } from './api';
 import { Layout } from './components/Layout';
 import { RecentActions } from './components/RecentActions';
+import { LowStockList } from './components/LowStock';
 import { Table } from './components/Table';
 import { MIN_PASSWORD_LENGTH, ROLE_LABELS, TOO_MANY_ATTEMPTS } from './labels';
 import { ProductsPage } from './pages/ProductsPage';
@@ -89,6 +90,7 @@ const HomePage = () => {
   const user = getUser();
   return (
     <Layout title="Главная">
+      <LowStockList />
       <RecentActions />
       {visibleSections(isAdmin(user)).map((section) => (
         <section key={section.key} className="home-section">

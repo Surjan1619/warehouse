@@ -32,6 +32,22 @@ class MaterialUpdate(BaseModel):
     min_usable_length_mm: int | None = Field(None, ge=0)
 
 
+class MaterialMinimum(BaseModel):
+    """The minimum of a material in millimetres; empty or 0: no warning."""
+    min_stock_mm: int | None = Field(None, ge=0, le=100_000_000)
+
+
+class LowStockEntry(BaseModel):
+    """A material or product below its minimum."""
+    kind: Literal["material", "product"]
+    id: int
+    name: str
+    # "мм" for a material (left and minimum in millimetres), else the product's unit
+    unit: str
+    left: int
+    minimum: int
+
+
 class QuickLengths(BaseModel):
     """The lengths of one material used most often lately, shortest first."""
     material_id: int
@@ -40,6 +56,8 @@ class QuickLengths(BaseModel):
 
 class MaterialRead(MaterialBase):
     id: int
+    # Warn below this total length of free pieces; set by the admin (PUT /materials/{id}/minimum)
+    min_stock_mm: int | None = None
     model_config = ConfigDict(from_attributes=True)
 
 

@@ -85,6 +85,8 @@ class Product(Base):
     quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # What one unit of quantity is: "шт", "пар" (pair), "кмт" (set). 100 pairs stay 100.
     unit: Mapped[str] = mapped_column(String(10), nullable=False, server_default="шт")
+    # Warn when fewer than this are left, in the product's unit (set by the admin); empty: no warning
+    min_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The supplier's code ("Код" in the specification); imported rows are matched by it
     sku: Mapped[str | None] = mapped_column(String(50), unique=True, nullable=True)
     name: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -111,6 +113,8 @@ class Material(Base):
     kerf_mm: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     # Remainders shorter than this are written off as scrap
     min_usable_length_mm: Mapped[int] = mapped_column(Integer, nullable=False, server_default="300")
+    # Warn when the free pieces add up to less than this (set by the admin); empty: no warning
+    min_stock_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     items: Mapped[list["StockItem"]] = relationship(back_populates="material")
 

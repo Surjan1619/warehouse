@@ -5,7 +5,7 @@ from typing import List
 from app.api.deps import get_current_user, require_admin
 from app.core.db import get_db
 from app.models.Alchemy_models import User
-from app.repo import inventory
+from app.repo import inventory, low_stock
 from app.repo.crud import (
     get_all_products, 
     create_product, 
@@ -15,6 +15,7 @@ from app.repo.crud import (
     delete_product_type
 )
 from app.schemas.product import (
+    ProductMinimum,
     ProductRead, 
     ProductCreate, 
     ProductTypeRead, 
@@ -81,6 +82,12 @@ async def issue_product(
 ):
     """Take pieces of a product out of stock. Refused when there are fewer than asked."""
     return await inventory.issue_product(db, product_id, change.quantity, user_id=current_user.id)
+
+
+@router.put("/{product_id}/minimum", response_model=ProductRead, dependencies=[Depends(require_admin)])
+async def set_minimum(product_id: int, minimum: ProductMinimum, db: AsyncSession = Depends(get_db)):
+    """Warn when fewer of this product are left. Admin only."""
+    return await low_stock.set_product_minimum(db, product_id, minimum.min_quantity)
 
 
 @router.delete("/{product_id}")

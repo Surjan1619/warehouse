@@ -5,7 +5,9 @@ import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
 import { Table } from '../components/Table';
 import { STATUS_LABELS } from '../labels';
-import { useAction, useList } from '../hooks';
+import { LowMark } from '../components/LowStock';
+import { useAction, useList, useLowStock } from '../hooks';
+import { lowIds } from '../lowStock';
 import { parseLength } from '../lengthInput';
 import { PAGE_SIZE, metres, pageCount, pageQuery, pageRange } from '../pagination';
 
@@ -30,6 +32,7 @@ export const StockPage = () => {
   // A number is looked up as soon as it has a digit; the status filter is
   // ignored then, because the piece may already be cut or used
   const searchNumber = search.replace(/\D/g, '');
+  const [lowStock] = useLowStock();
   const [summary, reloadSummary, summaryError] = useList(
     searchNumber ? '' : `/stock-items/summary${status ? `?status=${status}` : ''}`,
   );
@@ -91,6 +94,7 @@ export const StockPage = () => {
 
   // Orders are not used on the site yet; keep the column out of the way until they are
   const showOrders = items.some((item) => item.order);
+  const lowMaterials = lowIds(lowStock).materials;
   const summaryCount = summary.reduce((sum, row) => sum + row.count, 0);
   const summaryLength = summary.reduce((sum, row) => sum + row.total_length_mm, 0);
   const openMaterial =
@@ -141,7 +145,9 @@ export const StockPage = () => {
                     aria-pressed={row.material.id === materialId}
                     onClick={() => chooseMaterial(row.material.id)}
                   >
-                    <span className="stock-tile-name">{materialTitle(row.material)}</span>
+                    <span className="stock-tile-name">
+                      {materialTitle(row.material)} <LowMark show={lowMaterials.has(row.material.id)} />
+                    </span>
                     <span className="stock-tile-count">
                       {row.count} шт. · {metres(row.total_length_mm)}
                     </span>

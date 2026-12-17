@@ -13,6 +13,8 @@ import {
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
 import { LastAction } from '../components/RecentActions';
+import { AfterWarnings } from '../components/LowStock';
+import { warningsAfter } from '../lowStock';
 import { STATUS_LABELS } from '../labels';
 import { useList, useQuickLengths } from '../hooks';
 import { amount, unitOf } from '../productOptions';
@@ -696,6 +698,7 @@ const Summary = ({ plan, draft, busy, onConfirm, onBack }) => {
           </li>
         )}
       </ul>
+      <AfterWarnings lines={warningsAfter(plan)} />
       <div className="result-actions">
         <button type="button" className="btn" disabled={busy} onClick={onConfirm}>
           {busy ? 'Сохраняем…' : 'Подтвердить и завершить'}

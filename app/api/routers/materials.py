@@ -6,8 +6,9 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_db
-from app.repo import quick_lengths, stock
-from app.schemas.stock import MaterialCreate, MaterialRead, MaterialUpdate, QuickLengths
+from app.api.deps import require_admin
+from app.repo import low_stock, quick_lengths, stock
+from app.schemas.stock import MaterialCreate, MaterialMinimum, MaterialRead, MaterialUpdate, QuickLengths
 
 router = APIRouter()
 
@@ -43,6 +44,12 @@ async def add_material(material_in: MaterialCreate, db: AsyncSession = Depends(g
 async def edit_material(material_id: int, material_in: MaterialUpdate, db: AsyncSession = Depends(get_db)):
     """Update the given fields of a material."""
     return await stock.update_material(db, material_id, material_in.model_dump(exclude_unset=True))
+
+
+@router.put("/{material_id}/minimum", response_model=MaterialRead, dependencies=[Depends(require_admin)])
+async def set_minimum(material_id: int, minimum: MaterialMinimum, db: AsyncSession = Depends(get_db)):
+    """Warn when the free pieces of this material add up to less than this. Admin only."""
+    return await low_stock.set_material_minimum(db, material_id, minimum.min_stock_mm)
 
 
 @router.delete("/{material_id}")

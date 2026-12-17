@@ -86,6 +86,7 @@ document_imports 1 ──── * stock_items   (stock_items.document_import_id)
 | `length`, `width`, `thickness`, `weight` | float | nullable |
 | `shape` | varchar(50) | nullable |
 | `quantity` | integer | nullable |
+| `min_quantity` | integer, NULL | минимум на складе в единицах товара: предупреждать, когда `quantity` меньше; задаёт администратор, NULL — не предупреждать |
 | `unit` | varchar(10) | `шт`, `пар` или `кмт`, по умолчанию `шт`. Что считается одной единицей: 100 пар хранятся как 100, а не как 200 |
 | `sku` | varchar(50) | nullable, уникальный (`uq_products_sku`); код поставщика («Код» в спецификации), по нему строки документа находят товар |
 | `product_type_id` | integer | FK → `product_types.id`, nullable |
@@ -163,6 +164,7 @@ document_imports 1 ──── * stock_items   (stock_items.document_import_id)
 | `color` | varchar(50) | nullable |
 | `kerf_mm` | integer | ширина реза, по умолчанию 0 (потери на рез не учитываются) |
 | `min_usable_length_mm` | integer | порог отходов, по умолчанию 300 |
+| `min_stock_mm` | integer, NULL | минимум на складе: предупреждать, когда свободные (`in_stock`) куски вместе короче; задаёт администратор, NULL — не предупреждать |
 
 ### `orders`
 
@@ -278,6 +280,7 @@ Alembic, асинхронный режим. Адрес БД берётся из 
 | `c4459859a739` | Таблица `document_imports`, `products.sku`, `stock_items.document_import_id`, `movements.document_import_id`; `upgrade` и `downgrade` проверены |
 | `7a5ab1bf3112` | Таблица `customers`, `assemblies.customer_id`; `upgrade` и `downgrade` проверены |
 | `afc9651226e6` | `users.assembly_card_order`; `upgrade` и `downgrade` проверены |
+| `aef51e7fc37d` | `materials.min_stock_mm`, `products.min_quantity` — минимумы для предупреждения «Заканчивается». `upgrade` и `downgrade` проверены |
 | `f6f82062f004` | `activity_log.undone_at`, `undone_by_id`; `document_imports.cancelled_at`, уникальность документа — только среди неотменённых (частичные индексы вместо ограничений). `upgrade` и `downgrade` проверены; `downgrade` не пройдёт, если отменённый документ уже принят заново |
 
 Ревизия `b2d4a6c8e013` пока не добавлена в git. Ревизия `a1c3f5e7b902` написана вручную с именованными ограничениями; её `upgrade` и `downgrade` проверены на живой базе.

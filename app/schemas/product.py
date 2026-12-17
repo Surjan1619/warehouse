@@ -65,6 +65,11 @@ class ProductUpdate(BaseModel):
     product_type_id: int | None = None
     location_id: int | None = None
 
+class ProductMinimum(BaseModel):
+    """The minimum of a product in its unit; empty or 0: no warning."""
+    min_quantity: int | None = Field(None, ge=0, le=10_000_000)
+
+
 class ProductRead(ProductBase):
     """Schema for reading product data, including nested category and location info."""
     id: int
@@ -72,5 +77,7 @@ class ProductRead(ProductBase):
     sku: str | None = None
     product_type: ProductTypeRead | None = None 
     location: LocationRead | None = None
+    # Warn when fewer are left; set by the admin (PUT /products/{id}/minimum)
+    min_quantity: int | None = None
 
     model_config = ConfigDict(from_attributes=True)

@@ -5,6 +5,8 @@ import { ClientPicker } from '../components/Clients';
 import { LengthField } from '../components/LengthField';
 import { Layout } from '../components/Layout';
 import { LastAction } from '../components/RecentActions';
+import { AfterWarnings } from '../components/LowStock';
+import { warningsAfter } from '../lowStock';
 import { STATUS_LABELS } from '../labels';
 import { useList } from '../hooks';
 import { amount, findProducts, unitOf } from '../productOptions';
@@ -553,6 +555,7 @@ const RouteStep = ({ draft, setDraft, plan, busy, error, onFinish }) => {
         </p>
       )}
       {plan.error && <p className="field-error">{plan.error}</p>}
+      <AfterWarnings lines={warningsAfter(plan.value)} />
       {!plan.value.ok && <p className="field-error">Не всего хватает на складе — вернитесь к составу и поправьте.</p>}
       {!draft.customer?.id && <p className="field-error">Выберите клиента на первом шаге.</p>}
       {error && <p className="error" role="alert">{error}</p>}

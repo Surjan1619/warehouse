@@ -1,15 +1,42 @@
 import { Link } from 'react-router-dom';
-import { api } from '../api';
+import { api, getUser, isAdmin } from '../api';
+import { LowMark } from '../components/LowStock';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
 import { Table } from '../components/Table';
-import { useAction, useList } from '../hooks';
+import { useAction, useList, useLowStock } from '../hooks';
+import { lowIds, minimumText, parseMinimum } from '../lowStock';
 import { amount, unitOf } from '../productOptions';
 
 // Остатки штучных товаров. Приход и расход — в своих разделах.
 export const ProductsPage = () => {
   const [products, reload, loadError] = useList('/products/');
   const { error, notice, busy, run } = useAction();
+  const [low, reloadLow] = useLowStock();
+  const lowProducts = lowIds(low).products;
+  const admin = isAdmin(getUser());
+
+  // The low-stock minimum in the product's unit; the server lets only the admin set it
+  const setMinimum = async (product) => {
+    const answer = window.prompt(
+      `Предупреждать, когда «${product.name}» меньше, чем … (${unitOf(product)}; пусто — не предупреждать):`,
+      minimumText(product.min_quantity, 'product'),
+    );
+    if (answer === null) return;
+    const parsed = parseMinimum(answer, 'product');
+    if (parsed.error) {
+      window.alert(parsed.error);
+      return;
+    }
+    const ok = await run(
+      () => api(`/products/${product.id}/minimum`, { method: 'PUT', body: { min_quantity: parsed.value } }),
+      parsed.value ? `«${product.name}»: предупреждать меньше ${amount(parsed.value, unitOf(product))}` : `«${product.name}»: без предупреждения`,
+    );
+    if (ok) {
+      await reload();
+      reloadLow();
+    }
+  };
 
   const remove = async (product) => {
     if (!window.confirm(`Удалить товар «${product.name}»?`)) return;
@@ -49,8 +76,14 @@ export const ProductsPage = () => {
                     <td>{p.name}</td>
                     <td>{p.product_type?.name || '—'}</td>
                     <td>{p.location?.name || '—'}</td>
-                    <td className="num">{amount(p.quantity, unitOf(p))}</td>
+                    <td className="num">
+                      {amount(p.quantity, unitOf(p))} <LowMark show={lowProducts.has(p.id)} />
+                      {p.min_quantity && <div className="muted small">минимум {amount(p.min_quantity, unitOf(p))}</div>}
+                    </td>
                     <td className="actions">
+                      {admin && (
+                        <button className="btn btn-ghost" disabled={busy} onClick={() => setMinimum(p)}>Минимум</button>
+                      )}
                       <button className="btn btn-ghost" disabled={busy} onClick={() => remove(p)}>Удалить</button>
                     </td>
                   </tr>

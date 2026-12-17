@@ -1791,3 +1791,33 @@ details.more summary {
     font-size: 0.85rem;
   }
 }
+
+/* Low stock: the home page list, the "мало" mark, the note before finishing */
+.low-stock h2 {
+  color: #f0c14b;
+}
+
+.low-stock ul,
+.low-after ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.low-stock li {
+  padding: 0.2rem 0;
+}
+
+.low-mark {
+  background: #4a3b12;
+  color: #f0c14b;
+  font-size: 0.75rem;
+}
+
+.low-after {
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #6b5418;
+  border-radius: 8px;
+  background: #2b2412;
+  color: #f0c14b;
+}
