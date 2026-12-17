@@ -184,3 +184,38 @@ test('a broken or old draft in the browser becomes a valid one', () => {
   assert.equal(fixed.gate.width, '3500');
   assert.deepEqual(fixed.extras, []);
 });
+
+test('the same item on two lines, or as a line and an accessory, is taken once', () => {
+  const twice = {
+    ...bill,
+    lines: [
+      { ...bill.lines[1] },
+      { ...bill.lines[2], chosen_id: 2, candidates: [candidate(2, 'AG/77')], length_mm: 3390, quantity: 1 },
+      { ...bill.lines[3] },
+    ],
+  };
+  const draft = setExtra(sized(), 7, 2);
+  const request = planRequest(toAssemblyDraft(draft, twice));
+  assert.deepEqual(request.materials, [{ material_id: 2, pieces: [{ length_mm: 3390, quantity: 31, used: true }] }]);
+  assert.deepEqual(request.products, [{ product_id: 7, quantity: 3 }]);
+});
+
+test('a line set to none or removed is not taken, nor is one not in the catalogue', () => {
+  let draft = setOverride(sized(), 'box', { quantity: 0 });
+  draft = setOverride(draft, 'motor', { removed: true });
+  const request = planRequest(toAssemblyDraft(draft, bill));
+  assert.deepEqual(request.materials.map((m) => m.material_id), [2, 4]);
+  assert.deepEqual(request.products, []);
+});
+
+test('changing colour or opening keeps the worker\'s counts', () => {
+  const draft = setOverride(sized(), 'slats', { quantity: 25 });
+  assert.deepEqual(setGate(draft, { opening: 'manual' }).overrides, { slats: { quantity: 25 } });
+  assert.deepEqual(setGate(draft, { width: draft.gate.width }).overrides, { slats: { quantity: 25 } });
+});
+
+test('without a plan there is no route, a wrong slat height is said', () => {
+  assert.deepEqual(progress(route({ materials: [], products: [] }), []), { done: 0, total: 0 });
+  assert.equal(gateProblem(sized({ slat: '0' })), 'Укажите высоту ламели');
+  assert.equal(gateProblem(sized({ width: '100' })), 'Слишком узкие ворота');
+});

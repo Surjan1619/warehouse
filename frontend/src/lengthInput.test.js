@@ -56,3 +56,20 @@ test('the line under the field shows the millimetres when they are not obvious',
   assert.ok(lengthHint('abc').error);
   assert.equal(formatMm(2700), '2 700 мм');
 });
+
+test('more ways of writing the same length', () => {
+  assert.equal(mm('2,70 м'), 2700);
+  assert.equal(mm('2.700'), 2700); // a dot is a decimal point: 2,7 metres
+  assert.equal(mm('0,001 м'), 1);
+  assert.equal(mm('1,5 cm'), 15);
+  assert.equal(mm('007'), 7);
+  assert.equal(mm('3 м'), 3000);
+  assert.equal(mm('\t2700\n'), 2700);
+});
+
+test('two numbers or a unit in front are not a length', () => {
+  assert.ok(parseLength('2,7,5').error);
+  assert.ok(parseLength('м 2,7').error);
+  assert.ok(parseLength('2 x 3').error);
+  assert.ok(parseLength('1e3').error);
+});

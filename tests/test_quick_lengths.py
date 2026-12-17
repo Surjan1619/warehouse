@@ -91,3 +91,33 @@ async def test_unknown_kind_is_refused(client, worker):
 
 async def test_needs_a_login(client):
     assert (await client.get("/materials/quick-lengths")).status_code == 401
+
+
+async def test_a_document_counts_as_receiving(client, worker):
+    from tests.spec_files import make_spec
+    from tests.test_imports import confirm
+
+    _, headers = worker
+    data = make_spec([["S-1", "GR90", "Шина направляющая", "213", "6", "м", 12]])
+    assert (await confirm(client, headers, data)).status_code == 201
+    assert list((await quick(client, headers, "receive")).values()) == [[6000]]
+
+
+async def test_cut_is_the_default_and_the_limit_is_checked(client, worker, material, receive):
+    _, headers = worker
+    [pipe] = await receive(7000)
+    await cut(client, headers, pipe, 2500)
+    response = await client.get("/materials/quick-lengths", headers=headers)
+    assert {row["material_id"]: row["lengths_mm"] for row in response.json()} == {material["id"]: [2500]}
+    for limit in (0, 13):
+        response = await client.get("/materials/quick-lengths", params={"limit": limit}, headers=headers)
+        assert response.status_code == 422
+
+
+async def test_lengths_of_each_material_are_apart(client, worker, material, receive):
+    _, headers = worker
+    other = (await client.post("/materials/", json={"name": "Профиль 55"}, headers=headers)).json()
+    await receive(6000)
+    response = await client.post("/stock-items/", json={"material_id": other["id"], "length_mm": 5000}, headers=headers)
+    assert response.status_code == 201
+    assert await quick(client, headers, "receive") == {material["id"]: [6000], other["id"]: [5000]}

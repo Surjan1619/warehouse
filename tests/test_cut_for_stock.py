@@ -123,3 +123,30 @@ async def test_the_layout_endpoint_skips_it_too(client, worker, material, receiv
     planned = response.json()
     assert [c["item"]["id"] for c in planned["cuts"]] == [long_["id"]]
     assert [i["id"] for i in planned["same_length_items"]] == [same["id"]]
+
+
+async def test_the_api_still_accepts_pieces_used_right_away(client, worker, material, receive):
+    # The site sends only pieces for stock; the API itself is unchanged (CLAUDE.md, "Один способ резать")
+    _, headers = worker
+    source = (await receive(4000))[0]
+    body = {"cuts": [{"source_item_id": source["id"], "pieces": [{"length_mm": 1000, "used": True}]}]}
+    response = await client.post("/cuts/batch", json=body, headers=headers)
+    assert response.status_code == 201, response.text
+    assert [r["status"] for r in response.json()[0]["results"]] == ["used", "in_stock"]
+
+
+async def test_a_pipe_chosen_by_hand_is_still_not_renumbered(client, worker, material, receive):
+    _, headers = worker
+    same, long_ = (await receive(1500))[0], (await receive(7000))[0]
+    body = {"materials": [line(material, (1500, 1, False))], "prefer_item_ids": [same["id"]]}
+    planned = (await client.post("/assemblies/plan", json=body, headers=headers)).json()["materials"][0]
+    assert [c["item"]["id"] for c in planned["cuts"]] == [long_["id"]]
+    assert [i["id"] for i in planned["same_length_items"]] == [same["id"]]
+
+
+async def test_a_pipe_longer_by_a_little_is_a_real_cut(client, worker, material, receive):
+    _, headers = worker
+    pipe = (await receive(1501))[0]
+    planned = await stock_plan(client, headers, material, (1500, 1, False))
+    assert [c["item"]["id"] for c in planned["cuts"]] == [pipe["id"]]
+    assert planned["same_length_items"] == []

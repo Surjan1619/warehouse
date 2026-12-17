@@ -147,3 +147,49 @@ async def test_templates_are_listed(client, worker):
 
 async def test_needs_a_login(client):
     assert (await client.post("/gates/bill", json={"width_mm": 3500, "height_mm": 2400})).status_code == 401
+
+
+async def test_box_40_takes_a_405_box(client, worker):
+    _, headers = worker
+    box = await add_material(client, headers, "Короб защитный роллетный SB45/405, цвет 213", "213")
+    await add_material(client, headers, "Короб защитный роллетный SB45/300, цвет 213", "213")
+    lines = by_role(await bill(client, headers, box_cm=40, height_mm=3000))
+    assert lines["box"]["chosen_id"] == box["id"]
+    assert lines["rails"]["length_mm"] == 2600  # height - 40 cm
+
+
+async def test_unpainted_is_not_a_colour_to_choose(client, worker):
+    _, headers = worker
+    await add_material(client, headers, "Вал октогональный RT70x1,2, цвет 00", "00")
+    await add_material(client, headers, "Короб защитный роллетный SB45/300, цвет 08", "08")
+    assert (await bill(client, headers))["colours"] == ["08"]
+
+
+async def test_goods_colour_comes_from_the_name(client, worker):
+    _, headers = worker
+    white = await add_product(client, headers, "Крышка боковая роллетная SF300a, цвет 213")
+    brown = await add_product(client, headers, "Крышка боковая роллетная SF300a, цвет 292")
+    assert by_role(await bill(client, headers, colour="292"))["caps"]["chosen_id"] == brown["id"]
+    assert by_role(await bill(client, headers, colour="213"))["caps"]["chosen_id"] == white["id"]
+
+
+async def test_a_found_seal_is_cut_like_the_bottom_profile(client, worker):
+    _, headers = worker
+    seal = await add_material(client, headers, "Резинка концевого профиля")
+    line = by_role(await bill(client, headers))["seal"]
+    assert (line["chosen_id"], line["length_mm"], line["note"]) == (seal["id"], 3390, None)
+
+
+async def test_narrow_slats_make_more_of_them(client, worker):
+    _, headers = worker
+    # ceil((2400 - 300) / 39) + 2 = 54 + 2
+    lines = by_role(await bill(client, headers, slat_height_mm=39))
+    assert lines["slats"]["quantity"] == 56
+    assert lines["plugs"]["quantity"] == 56
+
+
+async def test_a_choice_for_a_line_that_is_not_there_changes_nothing(client, worker):
+    _, headers = worker
+    motor = await add_product(client, headers, "Внутривальный электропривод AM2-PP/60-15")
+    result = await bill(client, headers, opening="manual", choices={"motor": motor["id"]})
+    assert "motor" not in by_role(result)

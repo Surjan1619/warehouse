@@ -11,13 +11,16 @@
 # BACKUP_KEEP files (default 30) are kept in each place.
 set -eu
 
-DIR=/backups
-COPY_DIR=/backups-copy
+# The folders can be set for the self-test (selftest.sh); production uses the defaults
+DIR="${BACKUP_DIR:-/backups}"
+COPY_DIR="${BACKUP_COPY_PATH:-/backups-copy}"
 KEEP="${BACKUP_KEEP:-30}"
 
 name="wms-$(date +%Y-%m-%d_%H%M%S)${1:+-$1}.dump"
 tmp="$DIR/.$name.part"
 
+# A dump that fails half way leaves no half-written file behind
+trap 'rm -f "$tmp"' EXIT
 # Custom format: compressed, restorable table by table with pg_restore
 pg_dump --format=custom --file="$tmp"
 # A file pg_restore cannot list is not a backup
