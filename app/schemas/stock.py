@@ -138,6 +138,9 @@ class StockItemRead(BaseModel):
     # Who received the piece or made the cut that produced it; None for older records
     created_by: UserBrief | None = None
     created_at: datetime
+    # For a cut piece: who made its standing cut and when (lists only)
+    cut_by_id: int | None = None
+    cut_at: datetime | None = None
     model_config = ConfigDict(from_attributes=True)
 
 

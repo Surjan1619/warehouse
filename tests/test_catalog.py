@@ -60,12 +60,13 @@ async def test_materials_without_sku_do_not_conflict(client, worker):
     assert len((await client.get("/materials/", headers=headers)).json()) == 2
 
 
-async def test_patch_changes_only_given_fields(client, worker):
+async def test_patch_changes_only_given_fields(client, admin, worker):
     _, headers = worker
+    _, admin_headers = admin
     material = await add_material(client, headers, sku="P-40", color="белый")
 
     response = await client.patch(
-        f"/materials/{material['id']}", json={"kerf_mm": 3}, headers=headers
+        f"/materials/{material['id']}", json={"kerf_mm": 3}, headers=admin_headers
     )
 
     assert response.status_code == 200
@@ -73,30 +74,33 @@ async def test_patch_changes_only_given_fields(client, worker):
     assert response.json()["sku"] == "P-40" and response.json()["color"] == "белый"
 
 
-async def test_patch_to_a_taken_sku_is_a_conflict_and_changes_nothing(client, worker):
+async def test_patch_to_a_taken_sku_is_a_conflict_and_changes_nothing(client, admin, worker):
     _, headers = worker
+    _, admin_headers = admin
     await add_material(client, headers, name="A", sku="A-1")
     b = await add_material(client, headers, name="B", sku="B-1")
 
-    response = await client.patch(f"/materials/{b['id']}", json={"sku": "A-1"}, headers=headers)
+    response = await client.patch(f"/materials/{b['id']}", json={"sku": "A-1"}, headers=admin_headers)
 
     assert response.status_code == 409
     listed = {m["name"]: m["sku"] for m in (await client.get("/materials/", headers=headers)).json()}
     assert listed == {"A": "A-1", "B": "B-1"}
 
 
-async def test_patch_validates_ranges(client, worker):
+async def test_patch_validates_ranges(client, admin, worker):
     _, headers = worker
+    _, admin_headers = admin
     material = await add_material(client, headers)
-    response = await client.patch(f"/materials/{material['id']}", json={"kerf_mm": 500}, headers=headers)
+    response = await client.patch(f"/materials/{material['id']}", json={"kerf_mm": 500}, headers=admin_headers)
     assert response.status_code == 422
 
 
-async def test_kerf_change_applies_to_the_next_cut(client, worker):
+async def test_kerf_change_applies_to_the_next_cut(client, admin, worker):
     """With a 5 mm kerf, 7000 cut into 3000 + 3000 leaves 1000 minus two cuts' worth."""
     _, headers = worker
+    _, admin_headers = admin
     material = await add_material(client, headers)
-    await client.patch(f"/materials/{material['id']}", json={"kerf_mm": 5}, headers=headers)
+    await client.patch(f"/materials/{material['id']}", json={"kerf_mm": 5}, headers=admin_headers)
     (pipe,) = (
         await client.post(
             "/stock-items/", json={"material_id": material["id"], "length_mm": 7000}, headers=headers
@@ -115,34 +119,38 @@ async def test_kerf_change_applies_to_the_next_cut(client, worker):
     assert sum(r["length_mm"] for r in cut["results"]) + cut["kerf_loss_mm"] == 7000
 
 
-async def test_unused_material_can_be_deleted(client, worker):
+async def test_unused_material_can_be_deleted(client, admin, worker):
     _, headers = worker
+    _, admin_headers = admin
     material = await add_material(client, headers)
-    assert (await client.delete(f"/materials/{material['id']}", headers=headers)).status_code == 200
+    assert (await client.delete(f"/materials/{material['id']}", headers=admin_headers)).status_code == 200
     assert (await client.get("/materials/", headers=headers)).json() == []
 
 
-async def test_material_with_stock_cannot_be_deleted(client, worker, material, receive):
+async def test_material_with_stock_cannot_be_deleted(client, admin, worker, material, receive):
     _, headers = worker
+    _, admin_headers = admin
     await receive(3000)
-    response = await client.delete(f"/materials/{material['id']}", headers=headers)
+    response = await client.delete(f"/materials/{material['id']}", headers=admin_headers)
     assert response.status_code == 409
     assert len((await client.get("/materials/", headers=headers)).json()) == 1
 
 
-async def test_material_with_only_scrapped_stock_still_cannot_be_deleted(client, worker, material, receive):
+async def test_material_with_only_scrapped_stock_still_cannot_be_deleted(client, admin, worker, material, receive):
     """Scrapped pieces keep their history, so the material stays."""
     _, headers = worker
+    _, admin_headers = admin
     (pipe,) = await receive(3000)
     await client.post(f"/stock-items/{pipe['id']}/scrap", headers=headers)
-    response = await client.delete(f"/materials/{material['id']}", headers=headers)
+    response = await client.delete(f"/materials/{material['id']}", headers=admin_headers)
     assert response.status_code == 409
 
 
-async def test_missing_material_is_404(client, worker):
+async def test_missing_material_is_404(client, admin, worker):
     _, headers = worker
-    assert (await client.patch("/materials/999", json={"name": "X"}, headers=headers)).status_code == 404
-    assert (await client.delete("/materials/999", headers=headers)).status_code == 404
+    _, admin_headers = admin
+    assert (await client.patch("/materials/999", json={"name": "X"}, headers=admin_headers)).status_code == 404
+    assert (await client.delete("/materials/999", headers=admin_headers)).status_code == 404
 
 
 async def test_receiving_into_a_missing_material_is_404(client, worker):

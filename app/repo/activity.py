@@ -5,12 +5,13 @@ Writing an event does not commit. The caller adds the event to the same
 transaction as the action it describes, so the two are saved or rolled back
 together and the journal never disagrees with the data.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.core.config import settings
 from app.models.Alchemy_models import ActivityEvent, CutOperation, DocumentImport, Product
 
 # Pieces were put into stock
@@ -168,6 +169,21 @@ async def count_events(
 def utc_now() -> datetime:
     """Now in UTC without an offset, as every time in the database."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def day_start(now: datetime | None = None) -> datetime:
+    """Local midnight of today, in UTC without an offset like the database."""
+    offset = timedelta(hours=settings.WORK_UTC_OFFSET_HOURS)
+    local = (now or utc_now()) + offset
+    return local.replace(hour=0, minute=0, second=0, microsecond=0) - offset
+
+
+def may_change(owner_id: int | None, created_at: datetime, user_id: int, is_admin: bool) -> bool:
+    """
+    The rule of undo for anything a worker changes after the fact: the admin
+    may change anything, a worker only what they did themselves today.
+    """
+    return is_admin or (owner_id == user_id and created_at >= day_start())
 
 
 def set_undone(event: ActivityEvent, user_id: int | None) -> None:

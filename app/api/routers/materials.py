@@ -40,9 +40,9 @@ async def add_material(material_in: MaterialCreate, db: AsyncSession = Depends(g
     return await stock.create_material(db, material_in.model_dump())
 
 
-@router.patch("/{material_id}", response_model=MaterialRead)
+@router.patch("/{material_id}", response_model=MaterialRead, dependencies=[Depends(require_admin)])
 async def edit_material(material_id: int, material_in: MaterialUpdate, db: AsyncSession = Depends(get_db)):
-    """Update the given fields of a material."""
+    """Update the given fields of a material (kerf, shortest useful piece, ...). Admin only."""
     return await stock.update_material(db, material_id, material_in.model_dump(exclude_unset=True))
 
 
@@ -52,8 +52,8 @@ async def set_minimum(material_id: int, minimum: MaterialMinimum, db: AsyncSessi
     return await low_stock.set_material_minimum(db, material_id, minimum.min_stock_mm)
 
 
-@router.delete("/{material_id}")
+@router.delete("/{material_id}", dependencies=[Depends(require_admin)])
 async def remove_material(material_id: int, db: AsyncSession = Depends(get_db)):
-    """Delete a material that no stock item refers to."""
+    """Delete a material that no stock item refers to. Admin only."""
     await stock.delete_material(db, material_id)
     return {"message": "Material deleted"}

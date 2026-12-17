@@ -84,7 +84,9 @@ export const ProductsPage = () => {
                       {admin && (
                         <button className="btn btn-ghost" disabled={busy} onClick={() => setMinimum(p)}>Минимум</button>
                       )}
-                      <button className="btn btn-ghost" disabled={busy} onClick={() => remove(p)}>Удалить</button>
+                      {admin && (
+                        <button className="btn btn-ghost" disabled={busy} onClick={() => remove(p)}>Удалить</button>
+                      )}
                     </td>
                   </tr>
                 ))}

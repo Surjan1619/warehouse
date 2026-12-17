@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api } from '../api';
+import { api, getUser } from '../api';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
 import { Table } from '../components/Table';
@@ -9,6 +9,7 @@ import { LowMark } from '../components/LowStock';
 import { useAction, useList, useLowStock } from '../hooks';
 import { lowIds } from '../lowStock';
 import { parseLength } from '../lengthInput';
+import { mayCancelCut, mayCorrectLength } from '../permissions';
 import { PAGE_SIZE, metres, pageCount, pageQuery, pageRange } from '../pagination';
 
 const materialTitle = (m) => [m.name, m.color, m.sku && `арт. ${m.sku}`].filter(Boolean).join(' · ');
@@ -95,6 +96,8 @@ export const StockPage = () => {
   // Orders are not used on the site yet; keep the column out of the way until they are
   const showOrders = items.some((item) => item.order);
   const lowMaterials = lowIds(lowStock).materials;
+  // A worker sees "Длина" and "Отменить резку" only for their own receipt or cut of today
+  const user = getUser();
   const summaryCount = summary.reduce((sum, row) => sum + row.count, 0);
   const summaryLength = summary.reduce((sum, row) => sum + row.total_length_mm, 0);
   const openMaterial =
@@ -207,7 +210,7 @@ export const StockPage = () => {
                         {item.status === 'in_stock' && (
                           <Link className="btn btn-ghost" to={`/cut?item=${item.id}&material=${item.material.id}`}>Резать</Link>
                         )}
-                        {!item.parent_id && ['in_stock', 'reserved'].includes(item.status) && (
+                        {!item.parent_id && ['in_stock', 'reserved'].includes(item.status) && mayCorrectLength(user, item) && (
                           <button
                             type="button"
                             className="btn btn-ghost"
@@ -218,7 +221,7 @@ export const StockPage = () => {
                             Длина
                           </button>
                         )}
-                        {item.status === 'cut' && (
+                        {item.status === 'cut' && mayCancelCut(user, item) && (
                           <button
                             type="button"
                             className="btn btn-ghost btn-warn"

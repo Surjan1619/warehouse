@@ -90,9 +90,9 @@ async def set_minimum(product_id: int, minimum: ProductMinimum, db: AsyncSession
     return await low_stock.set_product_minimum(db, product_id, minimum.min_quantity)
 
 
-@router.delete("/{product_id}")
+@router.delete("/{product_id}", dependencies=[Depends(require_admin)])
 async def remove_product(product_id: int, db: AsyncSession = Depends(get_db)):
-    """Delete a product."""
+    """Delete a product. Admin only."""
     success = await delete_product(db, product_id)
     if not success:
         raise HTTPException(status_code=404, detail="Product not found")

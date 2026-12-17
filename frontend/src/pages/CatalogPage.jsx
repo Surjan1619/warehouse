@@ -134,7 +134,9 @@ const MaterialsCard = () => {
                     {admin && (
                       <button className="btn btn-ghost" disabled={busy} onClick={() => setMinimum(m)}>Минимум</button>
                     )}
-                    <button className="btn btn-ghost" disabled={busy} onClick={() => remove(m)}>Удалить</button>
+                    {admin && (
+                      <button className="btn btn-ghost" disabled={busy} onClick={() => remove(m)}>Удалить</button>
+                    )}
                   </td>
                 </tr>
               ))}

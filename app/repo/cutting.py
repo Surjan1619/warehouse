@@ -476,7 +476,9 @@ async def cut_many(
     return [await get_cut(db, operation_id) for operation_id in operation_ids]
 
 
-async def cancel_cut(db: AsyncSession, cut_id: int, user_id: int | None = None) -> CutOperation:
+async def cancel_cut(
+    db: AsyncSession, cut_id: int, user_id: int | None = None, is_admin: bool = True
+) -> CutOperation:
     """
     Undo a cut made by mistake. The source gets back the status it had before
     the cut, and every piece of the cut becomes "cancelled". Nothing is deleted,
@@ -484,7 +486,13 @@ async def cancel_cut(db: AsyncSession, cut_id: int, user_id: int | None = None) 
 
     A cut whose piece was cut further cannot be undone until that later cut is
     cancelled: otherwise its pieces would hang on a piece that no longer exists.
+
+    Like an undo, a worker cancels only their own cut of today, the admin any.
     """
+    if not is_admin:
+        operation = await db.get(CutOperation, cut_id)
+        if operation is not None and not activity.may_change(operation.user_id, operation.created_at, user_id, False):
+            raise DomainError("You can cancel only your own cuts of today", status_code=403)
     await apply_cancel_cut(db, cut_id, user_id)
     await db.commit()
     return await get_cut(db, cut_id)

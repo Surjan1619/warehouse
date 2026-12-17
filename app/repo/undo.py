@@ -13,12 +13,10 @@ get their quantity back with a movement of type "undo", the entry is marked
 their own actions of today (local time, `WORK_UTC_OFFSET_HOURS`); an
 administrator may undo any (decision of the owner of 15.12.2026).
 """
-from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.errors import DomainError, NotFoundError
 from app.models.Alchemy_models import ActivityEvent, CutOperation, Movement, Order, Product, StockItem
 from app.repo import activity, cutting
@@ -53,11 +51,7 @@ def _block(code: str, items: list[str] | None = None, left: int | None = None) -
     return {"code": code, "items": items or [], "left": left}
 
 
-def day_start(now: datetime | None = None) -> datetime:
-    """Local midnight of today, in UTC without an offset like the database."""
-    offset = timedelta(hours=settings.WORK_UTC_OFFSET_HOURS)
-    local = (now or activity.utc_now()) + offset
-    return local.replace(hour=0, minute=0, second=0, microsecond=0) - offset
+day_start = activity.day_start
 
 
 def permission(event: ActivityEvent, user_id: int, is_admin: bool) -> dict | None:

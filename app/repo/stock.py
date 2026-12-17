@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.core.errors import DomainError, NotFoundError
-from app.models.Alchemy_models import Location, Material, Order, StockItem
+from app.models.Alchemy_models import CutOperation, Location, Material, Order, StockItem
 from app.repo import activity
 
 # Relationships needed by StockItemRead; lazy loading does not work in async mode
@@ -179,7 +179,29 @@ async def list_items(
     if min_length_mm is not None:
         query = query.where(StockItem.length_mm >= min_length_mm)
     result = await db.execute(query)
-    return result.scalars().all()
+    return await _attach_cuts(db, result.scalars().all())
+
+
+async def _attach_cuts(db: AsyncSession, items):
+    """
+    Who made the standing cut of each cut piece and when (`cut_by_id`,
+    `cut_at`): the site shows "Отменить резку" to a worker only for their own
+    cut of today. Plain attributes, not columns; None for the other pieces.
+    """
+    ids = [item.id for item in items if item.status == "cut"]
+    found = {}
+    if ids:
+        rows = await db.execute(
+            select(CutOperation.source_item_id, CutOperation.user_id, CutOperation.created_at).where(
+                CutOperation.source_item_id.in_(ids), CutOperation.cancelled_at.is_(None)
+            )
+        )
+        found = {row.source_item_id: row for row in rows}
+    for item in items:
+        cut = found.get(item.id)
+        item.cut_by_id = cut.user_id if cut else None
+        item.cut_at = cut.created_at if cut else None
+    return items
 
 
 def _material_items(status: str | None, material_id: int | None, location_id: int | None):
@@ -251,7 +273,7 @@ async def page_items(
         .offset(offset)
     )
     total = await db.scalar(select(func.count()).select_from(StockItem).where(*conditions))
-    return {"items": result.scalars().all(), "total": total}
+    return {"items": await _attach_cuts(db, result.scalars().all()), "total": total}
 
 
 async def get_item(db: AsyncSession, item_id: int) -> StockItem:
@@ -325,9 +347,17 @@ async def receive_items(
 EDITABLE_LENGTH_STATUSES = ("in_stock", "reserved")
 
 
-async def update_item(db: AsyncSession, item_id: int, data: dict) -> StockItem:
+async def update_item(
+    db: AsyncSession, item_id: int, data: dict, user_id: int | None = None, is_admin: bool = True
+) -> StockItem:
+    """
+    Move a piece, change its note or correct its length. The length, like an
+    undo, is for the admin or the worker who received the piece today.
+    """
     item = await get_item(db, item_id)
     if "length_mm" in data:
+        if not activity.may_change(item.created_by_id, item.created_at, user_id, is_admin):
+            raise DomainError("You can correct the length only of pieces you received today", status_code=403)
         _check_length_change(item, data["length_mm"])
     if "location_id" in data:
         await _check_location(db, data["location_id"])

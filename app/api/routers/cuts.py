@@ -3,7 +3,7 @@ from typing import List
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import ROLE_ADMIN, get_current_user
 from app.core.db import get_db
 from app.models.Alchemy_models import User
 from app.repo import cutting
@@ -94,8 +94,9 @@ async def cancel_cut(
     """
     Undo a cut made by mistake: the source returns to its previous status and
     the pieces become "cancelled". Refused while a piece of it is cut further.
+    A worker cancels only their own cut of today, the admin any.
     """
-    return await cutting.cancel_cut(db, cut_id, user_id=current_user.id)
+    return await cutting.cancel_cut(db, cut_id, user_id=current_user.id, is_admin=current_user.role == ROLE_ADMIN)
 
 
 @router.get("/", response_model=List[CutRead])
