@@ -318,12 +318,16 @@ async def _apply_cut(
     The source is kept with status "cut"; every piece and the remainder
     become new stock items that point back to it. Returns the operation id.
     """
-    # Lock the source row so that two simultaneous cuts cannot both succeed
+    # Lock the source row so that two simultaneous cuts cannot both succeed.
+    # populate_existing: the caller may have read the row before (create_assembly
+    # does); without it the session keeps that copy and its old status, and a
+    # piece someone cut in the meantime would look free and be cut twice.
     result = await db.execute(
         select(StockItem)
         .options(joinedload(StockItem.material))
         .where(StockItem.id == source_item_id)
         .with_for_update(of=StockItem)
+        .execution_options(populate_existing=True)
     )
     source = result.scalar_one_or_none()
     if source is None:
@@ -512,7 +516,10 @@ async def apply_cancel_cut(db: AsyncSession, cut_id: int, user_id: int | None = 
     journal entries of the cut (the cut, its use and scrap) are marked undone,
     an `undo` entry is added, and an assembly left with nothing is marked too.
     """
-    result = await db.execute(select(CutOperation).where(CutOperation.id == cut_id).with_for_update())
+    # A locked read must see the row as it is now, not a copy read earlier in the session
+    result = await db.execute(
+        select(CutOperation).where(CutOperation.id == cut_id).with_for_update().execution_options(populate_existing=True)
+    )
     operation = result.scalar_one_or_none()
     if operation is None:
         raise NotFoundError("Cut operation not found")
@@ -525,6 +532,7 @@ async def apply_cancel_cut(db: AsyncSession, cut_id: int, user_id: int | None = 
         .where((StockItem.id == operation.source_item_id) | (StockItem.cut_operation_id == operation.id))
         .order_by(StockItem.id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     items = result.scalars().all()
     source = next(item for item in items if item.id == operation.source_item_id)

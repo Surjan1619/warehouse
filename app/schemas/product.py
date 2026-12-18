@@ -38,7 +38,7 @@ class LocationRead(LocationBase):
 # --- Product and Characteristics Schemas ---
 class ProductBase(BaseModel):
     """Base schema for product validation (common attributes)."""
-    name: str = Field(..., min_length=1)
+    name: str = Field(..., min_length=1, max_length=100)
     length: float | None = Field(None, ge=0)
     width: float | None = Field(None, ge=0)
     thickness: float | None = Field(None, ge=0)

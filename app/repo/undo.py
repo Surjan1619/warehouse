@@ -161,7 +161,9 @@ async def _apply(db: AsyncSession, event: ActivityEvent, user_id: int | None, it
         return
 
     if event.action in (activity.PRODUCT_RECEIVE, activity.PRODUCT_ISSUE):
-        result = await db.execute(select(Product).where(Product.id == event.product_id).with_for_update())
+        result = await db.execute(
+            select(Product).where(Product.id == event.product_id).with_for_update().execution_options(populate_existing=True)
+        )
         product = result.scalar_one_or_none()
         if product is None:
             raise NotFoundError("Product not found")
@@ -183,7 +185,9 @@ async def _apply(db: AsyncSession, event: ActivityEvent, user_id: int | None, it
         return
 
     if event.action in (activity.USE, activity.SCRAP):
-        result = await db.execute(select(StockItem).where(StockItem.id == event.stock_item_id).with_for_update())
+        result = await db.execute(
+            select(StockItem).where(StockItem.id == event.stock_item_id).with_for_update().execution_options(populate_existing=True)
+        )
         item = result.scalar_one()
         if event.action == activity.USE:
             # Back to its order if that order is still open, otherwise free
