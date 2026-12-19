@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
+import { LastAction } from '../components/RecentActions';
 import { Table } from '../components/Table';
 import { useList } from '../hooks';
 import {
@@ -246,8 +247,9 @@ export const ImportDocumentPage = () => {
             ))}
           </ul>
           <p className="muted card-hint">
-            Номера заготовок нужно написать на трубах. Посмотреть их — в разделе <Link to="/stock">«Остатки»</Link>.
+            Номера заготовок нужно написать на трубах. Посмотреть их — в разделе <Link to="/stock">«Склад»</Link>.
           </p>
+          <LastAction trigger={result} />
         </section>
       )}
     </Layout>

@@ -176,7 +176,7 @@ async def test_plan_only_uses_free_pieces_of_the_material(client, worker, materi
     await client.post(f"/stock-items/{scrapped['id']}/scrap", headers=headers)
 
     plan = await get_plan(client, headers, material, [{"length_mm": 3000}])
-    assert plan == {"cuts": [], "unplaced": plan["unplaced"], "longest_available_mm": None}
+    assert plan == {"cuts": [], "unplaced": plan["unplaced"], "longest_available_mm": None, "same_length_items": []}
     assert len(plan["unplaced"]) == 1
 
 

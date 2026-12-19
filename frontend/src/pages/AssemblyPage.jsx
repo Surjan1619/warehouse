@@ -1,11 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { CardNav, CardOrderEditor, MaterialCard, SelectionBar, SelectionList, TypeCard } from '../components/AssemblyCards';
+import {
+  CardNav,
+  CardOrderEditor,
+  ChoiceNotes,
+  MaterialCard,
+  SelectionBar,
+  SelectionList,
+  TypeCard,
+} from '../components/AssemblyCards';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
+import { LastAction } from '../components/RecentActions';
+import { AfterWarnings } from '../components/LowStock';
+import { warningsAfter } from '../lowStock';
 import { STATUS_LABELS } from '../labels';
-import { useList } from '../hooks';
+import { useList, useQuickLengths } from '../hooks';
 import { amount, unitOf } from '../productOptions';
 import {
   addCut,
@@ -22,7 +33,6 @@ import {
   planSignature,
   removeLine,
   replaceItem,
-  replacementOptions,
   resetChoice,
   restoreItem,
   saveDraft,
@@ -30,6 +40,7 @@ import {
   totals,
   unplacedOf,
   updateLine,
+  withOptions,
 } from '../assemblyDraft';
 import { applyOrder, cardAt, deckCards, linesOf, piecesText, selectionRows, settleOffset } from '../assemblyDeck';
 import {
@@ -51,11 +62,12 @@ const mm = (value) => `${n(value)} мм`;
 const translate = (message) => {
   if (!message) return '';
   if (message.startsWith('Not enough in stock')) return 'Товара на складе меньше, чем нужно. Проверьте количество.';
+  // Before "cannot be cut": this message has those words too
+  if (message.startsWith('A piece marked as missing'))
+    return 'Заготовка отмечена как «нет на месте», но стоит в раскрое. Раскрой пересчитан — проверьте его.';
   if (message.includes('refresh the plan') || message.includes('cannot be cut'))
     return 'Пока вы собирали, одну из заготовок уже взяли. Раскрой пересчитан — проверьте его и завершите ещё раз.';
   if (message.startsWith('Pieces do not fit')) return 'Куски не помещаются в заготовку. Раскрой пересчитан — проверьте его.';
-  if (message.startsWith('A piece marked as missing'))
-    return 'Заготовка отмечена как «нет на месте», но стоит в раскрое. Раскрой пересчитан — проверьте его.';
   if (message === 'Stock item not found') return 'Одной из отмеченных заготовок больше нет в базе. Уберите её из списка «Нет на месте».';
   if (message.startsWith('Too many pieces')) return 'Слишком много кусков одного материала: не больше 200.';
   if (message === 'A customer with this phone already exists')
@@ -264,6 +276,8 @@ const useDeckScroll = (deckRef, setCurrent, state) => {
 export const AssemblyPage = () => {
   const [materials, , materialsError] = useList('/materials/');
   const [products, reloadProducts, productsError] = useList('/products/');
+  // The lengths of each material cut most often, as buttons on its card
+  const quickOf = useQuickLengths('cut');
   const [draft, setDraftState] = useState(loadDraft);
   const [plan, setPlan] = useState(null);
   // Signature of the draft the plan was made for; a plan for another draft is stale
@@ -388,7 +402,7 @@ export const AssemblyPage = () => {
   const availableFor = (product) => (fresh ? availableOf(plan, product.id) : null) ?? product.quantity ?? 0;
   const plannedOf = (materialId) => {
     const planned = fresh ? plan.materials.find((m) => m.material.id === materialId) : null;
-    return planned && { ...planned, cuts: planned.cuts.map((c) => ({ ...c, options: replacementOptions(planned, c) })) };
+    return withOptions(planned);
   };
   const hasProblem = (card) =>
     fresh &&
@@ -513,6 +527,7 @@ export const AssemblyPage = () => {
           chosen={draft.chosen}
           unplaced={(line) => (fresh ? unplacedOf(plan, line) : 0)}
           actions={cutActions}
+          quick={quickOf(card.material.id)}
           nav={navOf(index, linesOf(draft, card).length > 0)}
         />
       );
@@ -551,37 +566,13 @@ export const AssemblyPage = () => {
           </div>
         )}
 
-        {(draft.missing.length > 0 || hasChoice(draft)) && (
-          <div className="item-choice-notes">
-            {draft.missing.length > 0 && (
-              <div>
-                <b>Нет на месте:</b>{' '}
-                {draft.missing.map((m) => (
-                  <span key={m.id} className="missing-item">
-                    <span className="code">{m.code}</span>
-                    <button
-                      type="button"
-                      className="chip-remove"
-                      title="Нашлась — снова можно резать"
-                      aria-label={`${m.code} нашлась`}
-                      onClick={() => setDraft(restoreItem(draft, m.id))}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-                <div className="small muted">
-                  Эти заготовки не будут резаться. При завершении сборки они попадут в журнал для проверки.
-                </div>
-              </div>
-            )}
-            {hasChoice(draft) && (
-              <button type="button" className="btn btn-ghost btn-small" onClick={() => setDraft(resetChoice(draft))}>
-                Подобрать заново
-              </button>
-            )}
-          </div>
-        )}
+        <ChoiceNotes
+          missing={draft.missing}
+          canReset={hasChoice(draft)}
+          when="При завершении сборки"
+          onRestore={(id) => setDraft(restoreItem(draft, id))}
+          onReset={() => setDraft(resetChoice(draft))}
+        />
 
         {!customerReady && (
           <p className="field-error">
@@ -707,6 +698,7 @@ const Summary = ({ plan, draft, busy, onConfirm, onBack }) => {
           </li>
         )}
       </ul>
+      <AfterWarnings lines={warningsAfter(plan)} />
       <div className="result-actions">
         <button type="button" className="btn" disabled={busy} onClick={onConfirm}>
           {busy ? 'Сохраняем…' : 'Подтвердить и завершить'}
@@ -763,5 +755,6 @@ const DoneCard = ({ assembly, onClose }) => (
         </ul>
       </>
     )}
+    <LastAction trigger={assembly} />
   </section>
 );

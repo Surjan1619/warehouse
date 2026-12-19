@@ -1,9 +1,13 @@
 from fastapi import FastAPI, Depends, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+import logging
+
+import asyncpg
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
-from app.api.routers import activity, assemblies, auth, customers, imports, maintenance, cuts, locations, materials, orders, products, stock_items, users
+from app.api.routers import actions, activity, assemblies, auth, customers, gates, imports, low_stock, maintenance, cuts, locations, materials, orders, products, stock_items, users
 from app.core.errors import DomainError
 from app.api.deps import get_current_user
 from app.core.db import get_db
@@ -45,12 +49,38 @@ app.include_router(cuts.router, prefix="/cuts", tags=["cuts"], dependencies=auth
 app.include_router(assemblies.router, prefix="/assemblies", tags=["assemblies"], dependencies=authenticated)
 app.include_router(customers.router, prefix="/customers", tags=["customers"], dependencies=authenticated)
 app.include_router(imports.router, prefix="/imports", tags=["imports"], dependencies=authenticated)
+app.include_router(actions.router, prefix="/actions", tags=["actions"], dependencies=authenticated)
+app.include_router(gates.router, prefix="/gates", tags=["gates"], dependencies=authenticated)
+app.include_router(low_stock.router, prefix="/low-stock", tags=["low stock"], dependencies=authenticated)
 
 
 @app.exception_handler(DomainError)
 async def domain_error_handler(request: Request, exc: DomainError):
     """Turn business-rule violations from app/repo/ into HTTP error responses."""
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+
+def _is_bad_value(exc: BaseException) -> bool:
+    """A value the database cannot store: a number beyond its column, text too long."""
+    seen = exc
+    while seen is not None:
+        if isinstance(seen, (asyncpg.exceptions.DataError, OverflowError)):
+            return True
+        seen = seen.__cause__ or seen.__context__
+    return False
+
+
+@app.exception_handler(DBAPIError)
+async def database_error_handler(request: Request, exc: DBAPIError):
+    """
+    A value that passed the schema but does not fit the database (an id beyond
+    the integer range, a name longer than its column) is the client's mistake:
+    422, not a crash. Anything else is still a server error.
+    """
+    if _is_bad_value(exc):
+        return JSONResponse(status_code=422, content={"detail": "Value out of range or too long"})
+    logging.getLogger("app").exception("Database error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 
 @app.get("/")

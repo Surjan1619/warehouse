@@ -6,8 +6,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 COPY requirements.txt requirements-dev.txt ./
-# The dev requirements add the test runner; this image is for development
-RUN pip install --no-cache-dir -r requirements.txt -r requirements-dev.txt
+# The dev requirements add the test runner. The production image
+# (docker-compose.prod.yml) is built with INSTALL_DEV=false and leaves them out.
+ARG INSTALL_DEV=true
+RUN pip install --no-cache-dir -r requirements.txt \
+    && if [ "$INSTALL_DEV" = "true" ]; then pip install --no-cache-dir -r requirements-dev.txt; fi
 
 COPY alembic.ini pytest.ini ./
 COPY alembic ./alembic

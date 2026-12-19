@@ -125,7 +125,28 @@ test('a stock item not found in place asks for a check', () => {
   assert.match(describeEvent({ ...e, stock_item: null }), /^Нет на месте: T-000003/);
 });
 
+test('a stock item not found while cutting for stock says so', () => {
+  const e = event('missing', {
+    length_mm: 6000,
+    stock_item: { id: 3, code: 'T-000003' },
+    details: { code: 'T-000003', status: 'in_stock' },
+  });
+  assert.equal(describeEvent(e), 'Нет на месте: T-000003 (6\u00a0000 мм) — не нашли при резке на склад, проверить');
+});
+
 test('an assembly names the items that were not in place', () => {
   const e = event('assemble', { quantity: 0, details: { assembly_id: 8, cut_operation_ids: [1], missing: ['T-1', 'T-2'] } });
   assert.equal(describeEvent(e), 'Сборка №8 — резок: 1; нет на месте: T-1, T-2');
+});
+
+test('an undo tells what was taken back', () => {
+  const pieces = { action: 'undo', quantity: 2, details: { event_id: 7, of: 'receive', codes: ['T-000005', 'T-000006'] } };
+  assert.equal(describeEvent(pieces), 'Отменено: приход заготовок: T-000005, T-000006 (запись №7)');
+  const goods = {
+    action: 'undo', quantity: 2,
+    details: { event_id: 9, of: 'product_issue', product_name: 'Пульт', unit: 'шт', quantity_after: 10 },
+  };
+  assert.equal(describeEvent(goods), 'Отменено: выдача товара: Пульт 2 шт., теперь 10 шт. (запись №9)');
+  const cut = { action: 'undo', quantity: 1, stock_item: { code: 'T-000003' }, details: { event_id: 4, of: 'cut' } };
+  assert.equal(describeEvent(cut), 'Отменено: резка T-000003 (запись №4)');
 });

@@ -32,8 +32,32 @@ class MaterialUpdate(BaseModel):
     min_usable_length_mm: int | None = Field(None, ge=0)
 
 
+class MaterialMinimum(BaseModel):
+    """The minimum of a material in millimetres; empty or 0: no warning."""
+    min_stock_mm: int | None = Field(None, ge=0, le=100_000_000)
+
+
+class LowStockEntry(BaseModel):
+    """A material or product below its minimum."""
+    kind: Literal["material", "product"]
+    id: int
+    name: str
+    # "мм" for a material (left and minimum in millimetres), else the product's unit
+    unit: str
+    left: int
+    minimum: int
+
+
+class QuickLengths(BaseModel):
+    """The lengths of one material used most often lately, shortest first."""
+    material_id: int
+    lengths_mm: list[int]
+
+
 class MaterialRead(MaterialBase):
     id: int
+    # Warn below this total length of free pieces; set by the admin (PUT /materials/{id}/minimum)
+    min_stock_mm: int | None = None
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -114,6 +138,9 @@ class StockItemRead(BaseModel):
     # Who received the piece or made the cut that produced it; None for older records
     created_by: UserBrief | None = None
     created_at: datetime
+    # For a cut piece: who made its standing cut and when (lists only)
+    cut_by_id: int | None = None
+    cut_at: datetime | None = None
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -245,6 +272,8 @@ class MultiCutPlan(BaseModel):
     # Pieces longer than every free stock item
     unplaced: list[CutPiece]
     longest_available_mm: int | None = None
+    # Free items exactly as long as a piece for stock: not cut, that piece is in stock already
+    same_length_items: list[StockItemRead] = Field(default_factory=list)
 
 
 class BatchCut(BaseModel):
@@ -256,3 +285,5 @@ class BatchCut(BaseModel):
 class BatchCutRequest(BaseModel):
     """Several cuts that are saved together or not at all."""
     cuts: list[BatchCut] = Field(..., min_length=1, max_length=50)
+    # Stock items the worker did not find in place: journalled for a check, not changed
+    missing_item_ids: list[int] = Field(default_factory=list, max_length=200)

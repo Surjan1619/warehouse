@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api } from '../api';
+import { api, getUser } from '../api';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
 import { Table } from '../components/Table';
 import { STATUS_LABELS } from '../labels';
-import { useAction, useList } from '../hooks';
+import { LowMark } from '../components/LowStock';
+import { useAction, useList, useLowStock } from '../hooks';
+import { lowIds } from '../lowStock';
+import { parseLength } from '../lengthInput';
+import { mayCancelCut, mayCorrectLength } from '../permissions';
 import { PAGE_SIZE, metres, pageCount, pageQuery, pageRange } from '../pagination';
 
 const materialTitle = (m) => [m.name, m.color, m.sku && `арт. ${m.sku}`].filter(Boolean).join(' · ');
@@ -29,6 +33,7 @@ export const StockPage = () => {
   // A number is looked up as soon as it has a digit; the status filter is
   // ignored then, because the piece may already be cut or used
   const searchNumber = search.replace(/\D/g, '');
+  const [lowStock] = useLowStock();
   const [summary, reloadSummary, summaryError] = useList(
     searchNumber ? '' : `/stock-items/summary${status ? `?status=${status}` : ''}`,
   );
@@ -73,13 +78,14 @@ export const StockPage = () => {
 
   // Correct a length entered wrongly at receipt; the server refuses it for cut pieces
   const correctLength = async (item) => {
-    const answer = window.prompt(`Правильная длина ${item.code}, мм`, String(item.length_mm));
+    const answer = window.prompt(`Правильная длина ${item.code} (мм, или в метрах: 2,7 м)`, String(item.length_mm));
     if (answer === null) return;
-    const length = Number(answer.replace(/\s/g, ''));
-    if (!Number.isInteger(length) || length <= 0) {
-      window.alert('Длина — целое число миллиметров больше нуля');
+    const parsed = parseLength(answer);
+    if (parsed.error || parsed.mm === null) {
+      window.alert(parsed.error || 'Введите длину');
       return;
     }
+    const length = parsed.mm;
     if (length === item.length_mm) return;
     const ok = await rowAction.run(async () => {
       await api(`/stock-items/${item.id}`, { method: 'PATCH', body: { length_mm: length } });
@@ -89,13 +95,16 @@ export const StockPage = () => {
 
   // Orders are not used on the site yet; keep the column out of the way until they are
   const showOrders = items.some((item) => item.order);
+  const lowMaterials = lowIds(lowStock).materials;
+  // A worker sees "Длина" and "Отменить резку" only for their own receipt or cut of today
+  const user = getUser();
   const summaryCount = summary.reduce((sum, row) => sum + row.count, 0);
   const summaryLength = summary.reduce((sum, row) => sum + row.total_length_mm, 0);
   const openMaterial =
     summary.find((row) => row.material.id === materialId)?.material || materials.find((m) => m.id === materialId);
 
   return (
-    <Layout title="Остатки заготовок">
+    <Layout title="Заготовки на складе">
       <section className="card">
         <div className="card-head">
           <p className="muted card-hint">
@@ -139,7 +148,9 @@ export const StockPage = () => {
                     aria-pressed={row.material.id === materialId}
                     onClick={() => chooseMaterial(row.material.id)}
                   >
-                    <span className="stock-tile-name">{materialTitle(row.material)}</span>
+                    <span className="stock-tile-name">
+                      {materialTitle(row.material)} <LowMark show={lowMaterials.has(row.material.id)} />
+                    </span>
                     <span className="stock-tile-count">
                       {row.count} шт. · {metres(row.total_length_mm)}
                     </span>
@@ -199,7 +210,7 @@ export const StockPage = () => {
                         {item.status === 'in_stock' && (
                           <Link className="btn btn-ghost" to={`/cut?item=${item.id}&material=${item.material.id}`}>Резать</Link>
                         )}
-                        {!item.parent_id && ['in_stock', 'reserved'].includes(item.status) && (
+                        {!item.parent_id && ['in_stock', 'reserved'].includes(item.status) && mayCorrectLength(user, item) && (
                           <button
                             type="button"
                             className="btn btn-ghost"
@@ -210,7 +221,7 @@ export const StockPage = () => {
                             Длина
                           </button>
                         )}
-                        {item.status === 'cut' && (
+                        {item.status === 'cut' && mayCancelCut(user, item) && (
                           <button
                             type="button"
                             className="btn btn-ghost btn-warn"

@@ -3,6 +3,8 @@ import { useState, useEffect } from 'react';
 import './App.css';
 import { api, login, getToken, getUser, isAdmin } from './api';
 import { Layout } from './components/Layout';
+import { RecentActions } from './components/RecentActions';
+import { LowStockList } from './components/LowStock';
 import { Table } from './components/Table';
 import { MIN_PASSWORD_LENGTH, ROLE_LABELS, TOO_MANY_ATTEMPTS } from './labels';
 import { ProductsPage } from './pages/ProductsPage';
@@ -16,6 +18,8 @@ import { ReceiveStockPage } from './pages/ReceiveStockPage';
 import { ReceiveProductsPage } from './pages/ReceiveProductsPage';
 import { ImportDocumentPage } from './pages/ImportDocumentPage';
 import { IssuePage } from './pages/IssuePage';
+import { Assembly2Page } from './pages/Assembly2Page';
+import { ClientsPage } from './pages/ClientsPage';
 import { ProductTypesPage } from './pages/ProductTypesPage';
 import { visibleSections } from './navigation';
 
@@ -86,6 +90,8 @@ const HomePage = () => {
   const user = getUser();
   return (
     <Layout title="Главная">
+      <LowStockList />
+      <RecentActions />
       {visibleSections(isAdmin(user)).map((section) => (
         <section key={section.key} className="home-section">
           <h2>
@@ -257,6 +263,8 @@ function App() {
         <Route path="/receive/products" element={<ProtectedRoute><ReceiveProductsPage /></ProtectedRoute>} />
         <Route path="/receive/document" element={<ProtectedRoute><ImportDocumentPage /></ProtectedRoute>} />
         <Route path="/issue" element={<ProtectedRoute><IssuePage /></ProtectedRoute>} />
+        <Route path="/assembly2" element={<ProtectedRoute><Assembly2Page /></ProtectedRoute>} />
+        <Route path="/clients" element={<ProtectedRoute><ClientsPage /></ProtectedRoute>} />
         <Route path="/catalog/types" element={<ProtectedRoute><ProductTypesPage /></ProtectedRoute>} />
         {/* The page used to be in the admin section; old bookmarks still work */}
         <Route path="/admin/types" element={<Navigate to="/catalog/types" replace />} />

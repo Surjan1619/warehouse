@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { api } from '../api';
+import { api, getUser, isAdmin } from '../api';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
 import { Table } from '../components/Table';
 import { useAction, useList, numberOrNull, textOrNull } from '../hooks';
+import { metresText, minimumText, parseMinimum } from '../lowStock';
 
 // --- Материалы: то, что режется (профили, направляющие, валы) ---
 const emptyMaterial = { name: '', kind: '', sku: '', color: '', kerf_mm: '0', min_usable_length_mm: '300' };
@@ -33,6 +34,27 @@ const MaterialsCard = () => {
       setForm(emptyMaterial);
       await reload();
     }
+  };
+
+  const admin = isAdmin(getUser());
+
+  // The low-stock minimum, in metres; the server lets only the admin set it
+  const setMinimum = async (material) => {
+    const answer = window.prompt(
+      `Предупреждать, когда «${material.name}» на складе меньше, чем … метров (пусто — не предупреждать):`,
+      minimumText(material.min_stock_mm, 'material'),
+    );
+    if (answer === null) return;
+    const parsed = parseMinimum(answer, 'material');
+    if (parsed.error) {
+      window.alert(parsed.error);
+      return;
+    }
+    const ok = await run(
+      () => api(`/materials/${material.id}/minimum`, { method: 'PUT', body: { min_stock_mm: parsed.value } }),
+      parsed.value ? `«${material.name}»: предупреждать меньше ${metresText(parsed.value)}` : `«${material.name}»: без предупреждения`,
+    );
+    if (ok) await reload();
   };
 
   const remove = async (material) => {
@@ -94,6 +116,7 @@ const MaterialsCard = () => {
                 <th>Цвет</th>
                 <th className="num">Рез, мм</th>
                 <th className="num">Мин. остаток, мм</th>
+                <th className="num">Минимум на складе</th>
                 <th></th>
               </tr>
             </thead>
@@ -106,8 +129,14 @@ const MaterialsCard = () => {
                   <td>{m.color || '—'}</td>
                   <td className="num">{m.kerf_mm}</td>
                   <td className="num">{m.min_usable_length_mm}</td>
+                  <td className="num">{m.min_stock_mm ? metresText(m.min_stock_mm) : '—'}</td>
                   <td className="actions">
-                    <button className="btn btn-ghost" disabled={busy} onClick={() => remove(m)}>Удалить</button>
+                    {admin && (
+                      <button className="btn btn-ghost" disabled={busy} onClick={() => setMinimum(m)}>Минимум</button>
+                    )}
+                    {admin && (
+                      <button className="btn btn-ghost" disabled={busy} onClick={() => remove(m)}>Удалить</button>
+                    )}
                   </td>
                 </tr>
               ))}

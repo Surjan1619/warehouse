@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.errors import DomainError, NotFoundError
-from app.models.Alchemy_models import CutOperation, Location, Order, StockItem, User
+from app.models.Alchemy_models import ActivityEvent, CutOperation, Location, Order, StockItem, User
 from app.repo import activity
 from app.repo.stock import ACTIVE_ORDER_STATUSES, ITEM_LOAD, check_order_is_open, get_material
 
@@ -138,16 +138,33 @@ async def plan_multi_cut(
     items = {item.id: item for item in result.scalars().all() if item.id not in exclude_ids}
 
     lengths = [piece["length_mm"] for piece in pieces]
-    preferred = [(i.id, i.length_mm) for i in items.values() if i.id in prefer_ids]
-    others = [(i.id, i.length_mm) for i in items.values() if i.id not in prefer_ids]
-    assignment, unplaced = pack_pieces(preferred, lengths, kerf, material.min_usable_length_mm)
-    if unplaced:
-        # What did not fit into the chosen items goes to the rest, as without a choice
-        rest = unplaced
-        more, still = pack_pieces(others, [lengths[i] for i in rest], kerf, material.min_usable_length_mm)
-        for item_id, indexes in more.items():
-            assignment[item_id] = [rest[i] for i in indexes]
-        unplaced = [rest[i] for i in still]
+
+    def pack(usable: dict[int, StockItem]) -> tuple[dict[int, list[int]], list[int]]:
+        preferred = [(i.id, i.length_mm) for i in usable.values() if i.id in prefer_ids]
+        others = [(i.id, i.length_mm) for i in usable.values() if i.id not in prefer_ids]
+        assignment, unplaced = pack_pieces(preferred, lengths, kerf, material.min_usable_length_mm)
+        if unplaced:
+            # What did not fit into the chosen items goes to the rest, as without a choice
+            rest = unplaced
+            more, still = pack_pieces(others, [lengths[i] for i in rest], kerf, material.min_usable_length_mm)
+            for item_id, indexes in more.items():
+                assignment[item_id] = [rest[i] for i in indexes]
+            unplaced = [rest[i] for i in still]
+        return assignment, unplaced
+
+    # A piece for stock that is the whole item is no cut at all: the same piece
+    # would only get a new number. Such items are left out and the pieces
+    # planned again; each round leaves out at least one item, so it ends.
+    same: dict[int, StockItem] = {}
+    while True:
+        assignment, unplaced = pack({i: item for i, item in items.items() if i not in same})
+        idle = [
+            item_id for item_id, indexes in assignment.items()
+            if len(indexes) == 1 and not pieces[indexes[0]].get("used") and items[item_id].length_mm == lengths[indexes[0]]
+        ]
+        if not idle:
+            break
+        same.update((item_id, items[item_id]) for item_id in idle)
 
     cuts = []
     for item_id, indexes in assignment.items():
@@ -168,7 +185,9 @@ async def plan_multi_cut(
         "unplaced": [pieces[i] for i in unplaced],
         "longest_available_mm": max((i.length_mm for i in items.values()), default=None),
         # Everything that could be cut instead, shortest first
-        "free_items": sorted(items.values(), key=lambda i: (i.length_mm, i.id)),
+        "free_items": sorted((i for i in items.values() if i.id not in same), key=lambda i: (i.length_mm, i.id)),
+        # Items already as long as a piece for stock: not cut, the piece is there already
+        "same_length_items": sorted(same.values(), key=lambda i: (i.length_mm, i.id)),
     }
 
 
@@ -299,12 +318,16 @@ async def _apply_cut(
     The source is kept with status "cut"; every piece and the remainder
     become new stock items that point back to it. Returns the operation id.
     """
-    # Lock the source row so that two simultaneous cuts cannot both succeed
+    # Lock the source row so that two simultaneous cuts cannot both succeed.
+    # populate_existing: the caller may have read the row before (create_assembly
+    # does); without it the session keeps that copy and its old status, and a
+    # piece someone cut in the meantime would look free and be cut twice.
     result = await db.execute(
         select(StockItem)
         .options(joinedload(StockItem.material))
         .where(StockItem.id == source_item_id)
         .with_for_update(of=StockItem)
+        .execution_options(populate_existing=True)
     )
     source = result.scalar_one_or_none()
     if source is None:
@@ -409,10 +432,38 @@ async def cut_item(
     return await get_cut(db, operation_id)
 
 
-async def cut_many(db: AsyncSession, cuts: list[dict], user_id: int | None = None) -> list[CutOperation]:
+async def journal_missing(
+    db: AsyncSession, item_ids: list[int], cuts: list[dict], user_id: int | None, details: dict | None = None
+) -> list[str]:
+    """
+    One `missing` journal entry per stock item the worker did not find in
+    place, for a later check; the items themselves do not change. `details`
+    says where it happened (an assembly). Returns their codes. No commit.
+    """
+    cut_ids = {cut["source_item_id"] for cut in cuts}
+    codes = []
+    for item_id in dict.fromkeys(item_ids):  # each once, in the given order
+        if item_id in cut_ids:
+            raise DomainError("A piece marked as missing cannot be cut in the same action", status_code=422)
+        item = await db.get(StockItem, item_id)
+        if item is None:
+            raise NotFoundError("Stock item not found")
+        activity.add_event(
+            db, activity.MISSING, user_id,
+            material_id=item.material_id, stock_item_id=item.id, quantity=1, length_mm=item.length_mm,
+            details={**(details or {}), "code": item.code, "status": item.status},
+        )
+        codes.append(item.code)
+    return codes
+
+
+async def cut_many(
+    db: AsyncSession, cuts: list[dict], user_id: int | None = None, missing_item_ids: list[int] = ()
+) -> list[CutOperation]:
     """
     Cut several stock items as one action: either every cut is saved or none.
     Each element of `cuts` holds `source_item_id` and `pieces`.
+    `missing_item_ids` are stock items not found in place: journalled, not changed.
     """
     operation_ids = []
     try:
@@ -420,6 +471,7 @@ async def cut_many(db: AsyncSession, cuts: list[dict], user_id: int | None = Non
             operation_ids.append(
                 await _apply_cut(db, cut["source_item_id"], cut["pieces"], note=cut.get("note"), user_id=user_id)
             )
+        await journal_missing(db, missing_item_ids, cuts, user_id)
     except Exception:
         # Undo the cuts already applied in this batch
         await db.rollback()
@@ -428,7 +480,9 @@ async def cut_many(db: AsyncSession, cuts: list[dict], user_id: int | None = Non
     return [await get_cut(db, operation_id) for operation_id in operation_ids]
 
 
-async def cancel_cut(db: AsyncSession, cut_id: int, user_id: int | None = None) -> CutOperation:
+async def cancel_cut(
+    db: AsyncSession, cut_id: int, user_id: int | None = None, is_admin: bool = True
+) -> CutOperation:
     """
     Undo a cut made by mistake. The source gets back the status it had before
     the cut, and every piece of the cut becomes "cancelled". Nothing is deleted,
@@ -436,8 +490,36 @@ async def cancel_cut(db: AsyncSession, cut_id: int, user_id: int | None = None) 
 
     A cut whose piece was cut further cannot be undone until that later cut is
     cancelled: otherwise its pieces would hang on a piece that no longer exists.
+
+    Like an undo, a worker cancels only their own cut of today, the admin any.
     """
-    result = await db.execute(select(CutOperation).where(CutOperation.id == cut_id).with_for_update())
+    if not is_admin:
+        operation = await db.get(CutOperation, cut_id)
+        if operation is not None and not activity.may_change(operation.user_id, operation.created_at, user_id, False):
+            raise DomainError("You can cancel only your own cuts of today", status_code=403)
+    await apply_cancel_cut(db, cut_id, user_id)
+    await db.commit()
+    return await get_cut(db, cut_id)
+
+
+async def pieces_cut_further(db: AsyncSession, cut_id: int) -> list[str]:
+    """Codes of the pieces of a cut that were cut again: the cut cannot be undone before those."""
+    result = await db.execute(
+        select(StockItem).where(StockItem.cut_operation_id == cut_id, StockItem.status == "cut").order_by(StockItem.id)
+    )
+    return [piece.code for piece in result.scalars().all()]
+
+
+async def apply_cancel_cut(db: AsyncSession, cut_id: int, user_id: int | None = None) -> None:
+    """
+    `cancel_cut` inside the caller's transaction, without committing. The
+    journal entries of the cut (the cut, its use and scrap) are marked undone,
+    an `undo` entry is added, and an assembly left with nothing is marked too.
+    """
+    # A locked read must see the row as it is now, not a copy read earlier in the session
+    result = await db.execute(
+        select(CutOperation).where(CutOperation.id == cut_id).with_for_update().execution_options(populate_existing=True)
+    )
     operation = result.scalar_one_or_none()
     if operation is None:
         raise NotFoundError("Cut operation not found")
@@ -450,6 +532,7 @@ async def cancel_cut(db: AsyncSession, cut_id: int, user_id: int | None = None) 
         .where((StockItem.id == operation.source_item_id) | (StockItem.cut_operation_id == operation.id))
         .order_by(StockItem.id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     items = result.scalars().all()
     source = next(item for item in items if item.id == operation.source_item_id)
@@ -479,8 +562,20 @@ async def cancel_cut(db: AsyncSession, cut_id: int, user_id: int | None = None) 
     # Stored in UTC without an offset, like every other time in the database
     operation.cancelled_at = datetime.now(timezone.utc).replace(tzinfo=None)
     operation.cancelled_by_id = user_id
-    await db.commit()
-    return await get_cut(db, operation.id)
+
+    result = await db.execute(
+        select(ActivityEvent)
+        .where(ActivityEvent.cut_operation_id == operation.id, ActivityEvent.action != activity.UNDO)
+        .order_by(ActivityEvent.id)
+    )
+    events = result.scalars().all()
+    for event in events:
+        activity.set_undone(event, user_id)
+    cut_event = next((event for event in events if event.action == activity.CUT), None)
+    if cut_event is not None:
+        activity.journal_undo(db, cut_event, user_id, quantity=1, length_mm=source.length_mm)
+        await activity.close_parent(db, cut_event, user_id)
+    await db.flush()
 
 
 def _piece_status(piece: dict) -> str:

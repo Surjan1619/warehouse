@@ -127,18 +127,20 @@ async def test_quantity_changes_need_a_token(client, worker):
 
 
 # --- Deleting a product ---
-async def test_product_without_movements_can_be_deleted(client, worker):
+async def test_product_without_movements_can_be_deleted(client, admin, worker):
     _, headers = worker
+    _, admin_headers = admin
     product = await make_product(client, headers)
-    assert (await client.delete(f"/products/{product['id']}", headers=headers)).status_code == 200
+    assert (await client.delete(f"/products/{product['id']}", headers=admin_headers)).status_code == 200
     assert (await client.get("/products/", headers=headers)).json() == []
 
 
-async def test_product_with_movements_is_kept(client, worker):
+async def test_product_with_movements_is_kept(client, admin, worker):
     _, headers = worker
+    _, admin_headers = admin
     product = await make_product(client, headers)
     await client.post(f"/products/{product['id']}/issue", json={"quantity": 1}, headers=headers)
-    response = await client.delete(f"/products/{product['id']}", headers=headers)
+    response = await client.delete(f"/products/{product['id']}", headers=admin_headers)
     assert response.status_code == 409
     assert len((await client.get("/products/", headers=headers)).json()) == 1
 
@@ -185,7 +187,7 @@ async def test_journal_keeps_the_name_of_a_deleted_product(client, worker, admin
     _, headers = worker
     _, admin_headers = admin
     product = await make_product(client, headers, name="Ручка", quantity=2)
-    assert (await client.delete(f"/products/{product['id']}", headers=headers)).status_code == 200
+    assert (await client.delete(f"/products/{product['id']}", headers=admin_headers)).status_code == 200
     [entry] = await journal(client, admin_headers)
     assert entry["product"] is None
     assert entry["details"]["product_name"] == "Ручка"

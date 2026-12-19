@@ -40,8 +40,11 @@ async def apply_quantity_change(
     transaction, without committing. `new` marks the first receipt of a product
     just created.
     """
-    # Lock the row so that two simultaneous issues cannot both take the last piece
-    result = await db.execute(select(Product).where(Product.id == product_id).with_for_update())
+    # Lock the row so that two simultaneous issues cannot both take the last piece;
+    # populate_existing, so the count is the one in the database, not an older copy
+    result = await db.execute(
+        select(Product).where(Product.id == product_id).with_for_update().execution_options(populate_existing=True)
+    )
     product = result.scalar_one_or_none()
     if product is None:
         raise NotFoundError("Product not found")

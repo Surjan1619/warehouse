@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { Layout } from '../components/Layout';
 import { Messages } from '../components/Messages';
+import { LastAction } from '../components/RecentActions';
 import { useAction, useList } from '../hooks';
 import { amount, groupByType, productLabel, unitOf } from '../productOptions';
 
@@ -41,7 +42,7 @@ export const IssuePage = () => {
       <section className="card">
         <p className="muted card-hint">
           Выдача штучных товаров со склада: моторы, пульты, крепёж. Трубы и профили расходуются через{' '}
-          <Link to="/cut">«Резку»</Link>.
+          <Link to="/assembly">«Сборку»</Link>.
         </p>
         {inStock.length === 0 ? (
           <p className="muted">На складе нет штучных товаров.</p>
@@ -77,6 +78,7 @@ export const IssuePage = () => {
           error={error.startsWith('Not enough in stock') ? 'На складе меньше, чем нужно выдать' : error || loadError}
           notice={done}
         />
+        {done && <LastAction trigger={done} onUndone={reload} />}
       </section>
     </Layout>
   );

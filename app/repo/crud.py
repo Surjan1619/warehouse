@@ -85,6 +85,11 @@ async def create_product_type(db: AsyncSession, name: str, required_attributes: 
 
 async def create_product(db: AsyncSession, name: str, quantity: int = 0, product_type_id: int = None, length: float = None, width: float = None, thickness: float = None, shape: str = None, weight: float = None, location_id: int = None, user_id: int | None = None, unit: str = "шт"):
     """Persist a new product. A starting quantity is journalled as goods received."""
+    # An unknown place or type is the client's mistake (404), not a broken foreign key (500)
+    if location_id is not None and await db.get(Location, location_id) is None:
+        raise NotFoundError("Location not found")
+    if product_type_id is not None and await db.get(ProductType, product_type_id) is None:
+        raise NotFoundError("Product type not found")
     product = Product(
         name=name,
         quantity=quantity,

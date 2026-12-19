@@ -28,7 +28,8 @@ class LocationBase(BaseModel):
     capacity: int | None = Field(None, ge=0)
 
 class LocationCreate(LocationBase):
-    pass
+    # Only new names are checked: a blank name already in the database must not break the list
+    name: str = Field(..., min_length=1, max_length=50)
 
 class LocationRead(LocationBase):
     id: int
@@ -37,7 +38,7 @@ class LocationRead(LocationBase):
 # --- Product and Characteristics Schemas ---
 class ProductBase(BaseModel):
     """Base schema for product validation (common attributes)."""
-    name: str = Field(..., min_length=1)
+    name: str = Field(..., min_length=1, max_length=100)
     length: float | None = Field(None, ge=0)
     width: float | None = Field(None, ge=0)
     thickness: float | None = Field(None, ge=0)
@@ -64,6 +65,11 @@ class ProductUpdate(BaseModel):
     product_type_id: int | None = None
     location_id: int | None = None
 
+class ProductMinimum(BaseModel):
+    """The minimum of a product in its unit; empty or 0: no warning."""
+    min_quantity: int | None = Field(None, ge=0, le=10_000_000)
+
+
 class ProductRead(ProductBase):
     """Schema for reading product data, including nested category and location info."""
     id: int
@@ -71,5 +77,7 @@ class ProductRead(ProductBase):
     sku: str | None = None
     product_type: ProductTypeRead | None = None 
     location: LocationRead | None = None
+    # Warn when fewer are left; set by the admin (PUT /products/{id}/minimum)
+    min_quantity: int | None = None
 
     model_config = ConfigDict(from_attributes=True)

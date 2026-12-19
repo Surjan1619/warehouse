@@ -13,8 +13,8 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.errors import DomainError, NotFoundError
 from app.models.Alchemy_models import Assembly, Customer, Movement, Product, StockItem, User
-from app.repo import activity, inventory
-from app.repo.cutting import CUT_LOAD, _apply_cut, plan_multi_cut
+from app.repo import activity, inventory, low_stock
+from app.repo.cutting import CUT_LOAD, _apply_cut, journal_missing, plan_multi_cut
 from app.repo.stock import get_material
 
 # At most this many pieces of one material per assembly
@@ -63,12 +63,20 @@ async def plan_assembly(
             pieces.extend({"length_mm": piece["length_mm"], "used": piece["used"]} for _ in range(piece["quantity"]))
 
     planned_materials = []
+    free = await low_stock.free_length_mm(db, list(pieces_by_material))
     for material_id, pieces in pieces_by_material.items():
         if len(pieces) > MAX_PIECES_PER_MATERIAL:
             raise DomainError(f"Too many pieces of one material: at most {MAX_PIECES_PER_MATERIAL}", status_code=422)
         material = await get_material(db, material_id)
         plan = await plan_multi_cut(db, material_id, pieces, exclude_ids=exclude, prefer_ids=prefer)
-        planned_materials.append({"material": material, **plan})
+        in_stock = free.get(material_id, 0)
+        planned_materials.append({
+            "material": material,
+            **plan,
+            # Free length now and after the assembly, for the low-stock warning
+            "in_stock_mm": in_stock,
+            "left_after_mm": in_stock - sum(_taken_mm(cut) for cut in plan["cuts"]),
+        })
 
     planned_products = []
     for product_id, quantity in _merge_products(products).items():
@@ -79,6 +87,14 @@ async def plan_assembly(
         p["quantity"] <= p["available"] for p in planned_products
     )
     return {"materials": planned_materials, "products": planned_products, "ok": ok}
+
+
+def _taken_mm(cut: dict) -> int:
+    """How much free length a planned cut takes: the pipe, minus what goes back to stock."""
+    back = sum(piece["length_mm"] for piece in cut["pieces"] if not piece.get("used"))
+    if cut["remainder_fate"] == "stock":
+        back += cut["remainder_mm"]
+    return cut["item"].length_mm - back
 
 
 async def _find_by_key(db: AsyncSession, client_key: str) -> Assembly | None:
@@ -157,7 +173,9 @@ async def create_assembly(
             )
             issued.append({"product_id": product_id, "name": product.name, "quantity": quantity, "unit": product.unit or "шт"})
 
-        missing = await _journal_missing(db, missing_item_ids, cuts, assembly.id, name, user_id)
+        missing = await journal_missing(
+            db, missing_item_ids, cuts, user_id, {"assembly_id": assembly.id, "name": name}
+        )
 
         activity.add_event(
             db, activity.ASSEMBLE, user_id,
@@ -183,27 +201,6 @@ async def create_assembly(
         raise
 
     return await get_assembly(db, assembly.id), True
-
-
-async def _journal_missing(
-    db: AsyncSession, item_ids: list[int], cuts: list[dict], assembly_id: int, name: str | None, user_id: int | None
-) -> list[str]:
-    """One `missing` journal entry per item not found in place; returns their codes. No commit."""
-    cut_ids = {cut["source_item_id"] for cut in cuts}
-    codes = []
-    for item_id in dict.fromkeys(item_ids):  # each once, in the given order
-        if item_id in cut_ids:
-            raise DomainError("A piece marked as missing cannot be cut in the same assembly", status_code=422)
-        item = await db.get(StockItem, item_id)
-        if item is None:
-            raise NotFoundError("Stock item not found")
-        activity.add_event(
-            db, activity.MISSING, user_id,
-            material_id=item.material_id, stock_item_id=item.id, quantity=1, length_mm=item.length_mm,
-            details={"assembly_id": assembly_id, "name": name, "code": item.code, "status": item.status},
-        )
-        codes.append(item.code)
-    return codes
 
 
 async def get_assembly(db: AsyncSession, assembly_id: int) -> Assembly:

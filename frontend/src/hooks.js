@@ -53,3 +53,61 @@ export function useAction() {
 // Empty form fields are sent as null; numeric ones as numbers
 export const textOrNull = (value) => (value.trim() === '' ? null : value.trim());
 export const numberOrNull = (value) => (value === '' ? null : Number(value));
+
+/**
+ * Quick lengths per material (GET /materials/quick-lengths): `cut` or
+ * `receive`. Returns a function material id -> lengths; without history or
+ * on an error simply none, the page works all the same.
+ */
+export function useQuickLengths(kind) {
+  const [map, setMap] = useState(() => new Map());
+  useEffect(() => {
+    let current = true;
+    api(`/materials/quick-lengths?kind=${kind}`)
+      .then((rows) => current && setMap(new Map(rows.map((row) => [row.material_id, row.lengths_mm]))))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [kind]);
+  return (materialId) => map.get(Number(materialId)) ?? [];
+}
+
+/** Клиенты по набранному телефону или имени; пустой запрос — последние. */
+export function useClientSearch(query, version = 0) {
+  const [found, setFound] = useState({ query: null, list: [] });
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let current = true;
+    const timer = setTimeout(() => {
+      api(`/customers/?q=${encodeURIComponent(query.trim())}`)
+        .then((list) => {
+          if (!current) return;
+          setFound({ query, list });
+          setError('');
+        })
+        .catch((err) => current && setError(err.message));
+    }, 300);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [query, version]);
+  return { list: found.list, searching: found.query !== query, error };
+}
+
+/** Materials and products below their minimum (GET /low-stock/); none on an error. */
+export function useLowStock() {
+  const [entries, setEntries] = useState([]);
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    let current = true;
+    api('/low-stock/')
+      .then((list) => current && setEntries(list))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [version]);
+  return [entries, () => setVersion((v) => v + 1)];
+}

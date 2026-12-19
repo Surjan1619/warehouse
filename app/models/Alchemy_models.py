@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
-from sqlalchemy import Boolean, CheckConstraint, Date, String, true, Integer, Float, ForeignKey, DateTime, UniqueConstraint, func
+from sqlalchemy import Boolean, CheckConstraint, Date, String, true, Integer, Float, ForeignKey, DateTime, Index, UniqueConstraint, func, text
 
 class Base(DeclarativeBase):
     """Base class for all ORM models."""
@@ -85,6 +85,8 @@ class Product(Base):
     quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # What one unit of quantity is: "шт", "пар" (pair), "кмт" (set). 100 pairs stay 100.
     unit: Mapped[str] = mapped_column(String(10), nullable=False, server_default="шт")
+    # Warn when fewer than this are left, in the product's unit (set by the admin); empty: no warning
+    min_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The supplier's code ("Код" in the specification); imported rows are matched by it
     sku: Mapped[str | None] = mapped_column(String(50), unique=True, nullable=True)
     name: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -111,6 +113,8 @@ class Material(Base):
     kerf_mm: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     # Remainders shorter than this are written off as scrap
     min_usable_length_mm: Mapped[int] = mapped_column(Integer, nullable=False, server_default="300")
+    # Warn when the free pieces add up to less than this (set by the admin); empty: no warning
+    min_stock_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     items: Mapped[list["StockItem"]] = relationship(back_populates="material")
 
@@ -273,21 +277,33 @@ class DocumentImport(Base):
     """
     A supplier's specification put into stock from its Excel file. Remembered so
     that the same delivery is not put into stock twice (e.g. its copy in another
-    currency): the number with the date, and the file itself, are unique.
+    currency): the number with the date, and the file itself, are unique among
+    the imports that were not undone. An undone import can be made again.
     """
     __tablename__ = "document_imports"
-    __table_args__ = (UniqueConstraint("number", "doc_date", name="uq_document_imports_number_date"),)
+    __table_args__ = (
+        Index(
+            "uq_document_imports_number_date", "number", "doc_date",
+            unique=True, postgresql_where=text("cancelled_at IS NULL"),
+        ),
+        Index(
+            "uq_document_imports_file_sha256", "file_sha256",
+            unique=True, postgresql_where=text("cancelled_at IS NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     number: Mapped[str | None] = mapped_column(String(50), nullable=True)
     doc_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     supplier: Mapped[str | None] = mapped_column(String(255), nullable=True)
     filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    file_sha256: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    file_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", name="fk_document_imports_user_id"), nullable=True, index=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
+    # Set when every row of the document was undone
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     user: Mapped["User | None"] = relationship()
 
@@ -328,8 +344,15 @@ class ActivityEvent(Base):
     length_mm: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     # Anything else worth keeping, e.g. the old and the new value of an edit
     details: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # Set when the action was undone (app/repo/undo.py); the entry itself stays,
+    # and the undo has an entry of its own
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    undone_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", name="fk_activity_log_undone_by_id"), nullable=True
+    )
 
-    user: Mapped["User | None"] = relationship()
+    user: Mapped["User | None"] = relationship(foreign_keys=[user_id])
+    undone_by: Mapped["User | None"] = relationship(foreign_keys=[undone_by_id])
     material: Mapped["Material | None"] = relationship()
     stock_item: Mapped["StockItem | None"] = relationship()
     product: Mapped["Product | None"] = relationship()

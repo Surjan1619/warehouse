@@ -46,6 +46,11 @@ class PlannedMaterial(BaseModel):
     longest_available_mm: int | None = None
     # Free stock items of the material that could be cut instead, shortest first
     free_items: list[StockItemRead] = Field(default_factory=list)
+    # Total length of free pieces now and after this assembly (low-stock warning)
+    in_stock_mm: int = 0
+    left_after_mm: int = 0
+    # Free items exactly as long as a piece for stock: not cut, that piece is in stock already
+    same_length_items: list[StockItemRead] = Field(default_factory=list)
 
 
 class PlannedProduct(BaseModel):

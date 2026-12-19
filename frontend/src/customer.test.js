@@ -75,3 +75,11 @@ test('a customer from an old or damaged draft becomes a valid one', () => {
   const picked = fromServer(server);
   assert.deepEqual(normalizeCustomer(JSON.parse(JSON.stringify(picked))), picked);
 });
+
+test('server messages about a client are in Russian', async () => {
+  const { clientErrorText } = await import('./customer.js');
+  assert.match(clientErrorText('A customer with this phone already exists'), /уже есть/);
+  assert.match(clientErrorText('Invalid phone number'), /от 6 до 15 цифр/);
+  assert.match(clientErrorText('Customer not found'), /больше нет/);
+  assert.equal(clientErrorText('Something else'), 'Something else');
+});

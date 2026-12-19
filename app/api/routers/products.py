@@ -5,7 +5,7 @@ from typing import List
 from app.api.deps import get_current_user, require_admin
 from app.core.db import get_db
 from app.models.Alchemy_models import User
-from app.repo import inventory
+from app.repo import inventory, low_stock
 from app.repo.crud import (
     get_all_products, 
     create_product, 
@@ -15,6 +15,7 @@ from app.repo.crud import (
     delete_product_type
 )
 from app.schemas.product import (
+    ProductMinimum,
     ProductRead, 
     ProductCreate, 
     ProductTypeRead, 
@@ -83,9 +84,15 @@ async def issue_product(
     return await inventory.issue_product(db, product_id, change.quantity, user_id=current_user.id)
 
 
-@router.delete("/{product_id}")
+@router.put("/{product_id}/minimum", response_model=ProductRead, dependencies=[Depends(require_admin)])
+async def set_minimum(product_id: int, minimum: ProductMinimum, db: AsyncSession = Depends(get_db)):
+    """Warn when fewer of this product are left. Admin only."""
+    return await low_stock.set_product_minimum(db, product_id, minimum.min_quantity)
+
+
+@router.delete("/{product_id}", dependencies=[Depends(require_admin)])
 async def remove_product(product_id: int, db: AsyncSession = Depends(get_db)):
-    """Delete a product."""
+    """Delete a product. Admin only."""
     success = await delete_product(db, product_id)
     if not success:
         raise HTTPException(status_code=404, detail="Product not found")

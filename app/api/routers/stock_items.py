@@ -3,7 +3,7 @@ from typing import List
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import ROLE_ADMIN, get_current_user
 from app.core.db import get_db
 from app.models.Alchemy_models import User
 from app.repo import stock
@@ -92,9 +92,19 @@ async def get_item_history(item_id: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.patch("/{item_id}", response_model=StockItemRead)
-async def edit_item(item_id: int, item_in: StockItemUpdate, db: AsyncSession = Depends(get_db)):
-    """Move a piece to another location, change its note or correct its length."""
-    return await stock.update_item(db, item_id, item_in.model_dump(exclude_unset=True))
+async def edit_item(
+    item_id: int,
+    item_in: StockItemUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Move a piece to another location, change its note or correct its length.
+    A worker corrects the length only of a piece they received today.
+    """
+    return await stock.update_item(
+        db, item_id, item_in.model_dump(exclude_unset=True), current_user.id, current_user.role == ROLE_ADMIN
+    )
 
 
 @router.post("/{item_id}/assign", response_model=StockItemRead)

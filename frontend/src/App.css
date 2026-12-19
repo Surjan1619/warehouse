@@ -1481,3 +1481,343 @@ details.more summary {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+/* --- Мои действия и отмена (ActionCard) --- */
+.action-undo {
+  color: #c9a0ff;
+  border-color: rgba(201, 160, 255, 0.4);
+}
+
+.action-card {
+  padding: 0.8rem 1rem;
+  margin-bottom: 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+}
+
+.action-card.state-undone {
+  opacity: 0.6;
+}
+
+.action-card.state-undone .action-text {
+  text-decoration: line-through;
+}
+
+.action-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.action-title {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.action-text {
+  margin: 0.35rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.action-parts {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+}
+
+.action-part {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem 1rem;
+  padding: 0.45rem 0 0.45rem 0.8rem;
+  border-left: 2px solid rgba(255, 255, 255, 0.15);
+}
+
+.action-part + .action-part {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.action-part.undone .action-part-text {
+  text-decoration: line-through;
+  color: #888;
+}
+
+.action-part-text {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.action-part-why {
+  margin: 0.3rem 0 0;
+  color: #f0c674;
+  font-size: 0.85rem;
+}
+
+.action-fold summary {
+  margin-top: 0.6rem;
+  cursor: pointer;
+  color: #bbb;
+}
+
+.last-action {
+  margin-top: 1rem;
+}
+
+/* Quick lengths: the lengths of a material used most often, one tap each */
+.quick-lengths {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.quick-lengths .btn {
+  min-width: 4.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Under a length field: what the program understood ("= 2 700 мм") */
+.length-field .small {
+  font-size: 0.8rem;
+}
+
+/* Сборка 2: steps on top, the gate form, the list and the route */
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.steps button {
+  flex: 1 1 0;
+  min-width: 6rem;
+  padding: 0.55rem 0.6rem;
+  border: 1px solid #3a3a3a;
+  border-radius: 8px;
+  background: #222;
+  color: #ccc;
+  font: inherit;
+  cursor: pointer;
+}
+
+.steps button.active {
+  border-color: #4a6fdc;
+  background: #24305a;
+  color: #fff;
+}
+
+.steps button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.steps-number {
+  display: inline-block;
+  min-width: 1.4em;
+  font-weight: 600;
+}
+
+.gate-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.9rem;
+  margin-bottom: 1rem;
+}
+
+.gate-fields label,
+.gate-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: #aaa;
+}
+
+.deck-lines li.removed {
+  opacity: 0.5;
+}
+
+.deck-line-text select {
+  margin-top: 0.3rem;
+  max-width: 100%;
+}
+
+.absent-lines {
+  margin-top: 1rem;
+}
+
+.accessory-picker {
+  border: 1px solid #3a3a3a;
+  border-radius: 8px;
+  padding: 0.75rem;
+  margin: 0.5rem 0;
+}
+
+.clients-head {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.clients-head .deck-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.client-picker .customer-suggestions {
+  margin: 0.6rem 0;
+}
+
+.route-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.route-progress progress {
+  flex: 1;
+}
+
+.route-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.route-steps li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid #2c2c2c;
+}
+
+.route-steps li.ticked {
+  opacity: 0.55;
+}
+
+.route-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.route-check input {
+  width: 1.4rem;
+  height: 1.4rem;
+  flex: none;
+  margin-top: 0.1rem;
+}
+
+.route-check > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.assembly2-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.gate-field .segmented {
+  align-self: stretch;
+}
+
+.route-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.25rem;
+}
+
+.route-item {
+  padding: 0.15rem 0.4rem;
+  border: 1px solid #444;
+  border-radius: 6px;
+  background: #262626;
+  color: #ddd;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.route-item:disabled {
+  cursor: default;
+}
+
+/* Сборка 2 on a phone: long catalogue names wrap, the steps stay on one row */
+.gate-lines .deck-line-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gate-lines .deck-line-text select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.gate-fields input,
+.gate-fields select {
+  padding: 0.6rem 0.7rem;
+  font-size: 1rem;
+}
+
+@media (max-width: 600px) {
+  .steps {
+    flex-wrap: nowrap;
+  }
+
+  .steps button {
+    min-width: 0;
+    padding: 0.5rem 0.25rem;
+    font-size: 0.85rem;
+  }
+}
+
+/* Low stock: the home page list, the "мало" mark, the note before finishing */
+.low-stock h2 {
+  color: #f0c14b;
+}
+
+.low-stock ul,
+.low-after ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.low-stock li {
+  padding: 0.2rem 0;
+}
+
+.low-mark {
+  background: #4a3b12;
+  color: #f0c14b;
+  font-size: 0.75rem;
+}
+
+.low-after {
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #6b5418;
+  border-radius: 8px;
+  background: #2b2412;
+  color: #f0c14b;
+}
